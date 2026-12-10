@@ -16,6 +16,11 @@ import {
   getQuarterLineupDoc,
   getHistoricalSeasonFairnessSeed,
   getSharedPlayerConflicts,
+  getClubSeasonsState,
+  resolveMatchSeasonId,
+  countLoggedTeamGoals,
+  normalizeScoreValue,
+  computeFixtureOutcome,
   selectTeam,
   selectDate,
   saveMatchMetadata,
@@ -170,11 +175,59 @@ export function renderHeaderAndMatchBar() {
     oppInput.value = match.opposition || '';
   }
 
+  const venueTypeSelect = document.getElementById('matchVenueTypeSelect');
+  if (venueTypeSelect && document.activeElement !== venueTypeSelect) {
+    venueTypeSelect.value = match.venueType || 'HOME';
+  }
+
+  const kickoffInput = document.getElementById('matchKickoffInput');
+  if (kickoffInput && document.activeElement !== kickoffInput) {
+    kickoffInput.value = match.kickoffTime || '';
+  }
+
+  const venueInput = document.getElementById('matchVenueInput');
+  if (venueInput && document.activeElement !== venueInput) {
+    venueInput.value = match.venue || '';
+  }
+
+  const compSelect = document.getElementById('matchCompetitionSelect');
+  if (compSelect && document.activeElement !== compSelect) {
+    compSelect.value = match.competition || 'League';
+  }
+
+  const teamScoreInput = document.getElementById('matchTeamScoreInput');
+  if (teamScoreInput && document.activeElement !== teamScoreInput) {
+    teamScoreInput.value =
+      match.teamScore !== null && match.teamScore !== undefined ? String(match.teamScore) : '';
+  }
+
+  const oppScoreInput = document.getElementById('matchOppScoreInput');
+  if (oppScoreInput && document.activeElement !== oppScoreInput) {
+    oppScoreInput.value =
+      match.oppScore !== null && match.oppScore !== undefined ? String(match.oppScore) : '';
+  }
+
+  const loggedGoals = countLoggedTeamGoals(match.matchId, appState.lineupsByMatch);
+  const syncGoalsBtn = document.getElementById('matchSyncGoalsBtn');
+  if (syncGoalsBtn) {
+    syncGoalsBtn.classList.toggle('hidden', loggedGoals <= 0 || !canEditCurrentTeam());
+    syncGoalsBtn.innerText = `⚡ Use ${loggedGoals}⚽`;
+  }
+
   const summaryTextEl = document.getElementById('matchDetailsSummaryText');
   if (summaryTextEl) {
     const dateLabel = appState.selectedDate || 'Match Date';
+    const koPart = match.kickoffTime ? ` ${match.kickoffTime}` : '';
+    const venueIcon =
+      match.venueType === 'AWAY' ? '✈️' : match.venueType === 'NEUTRAL' ? '⚖️' : '🏠';
     const oppClean = (match.opposition || '').trim();
-    summaryTextEl.innerText = oppClean ? `${dateLabel} · vs ${oppClean}` : `${dateLabel} · Match Details`;
+    const hasScore =
+      normalizeScoreValue(match.teamScore) !== null &&
+      normalizeScoreValue(match.oppScore) !== null;
+    const scorePart = hasScore ? ` · ${match.teamScore}–${match.oppScore}` : '';
+    summaryTextEl.innerText = oppClean
+      ? `${dateLabel}${koPart} · ${venueIcon} vs ${oppClean}${scorePart}`
+      : `${dateLabel}${koPart} · Match Details${scorePart}`;
   }
 
   // Enforce Read-Only Viewer controls on Match Header & Pitch Toolbars (Milestone 13)
@@ -184,6 +237,12 @@ export function renderHeaderAndMatchBar() {
     'qtrMins',
     'formationSelect',
     'oppositionInput',
+    'matchVenueTypeSelect',
+    'matchKickoffInput',
+    'matchVenueInput',
+    'matchCompetitionSelect',
+    'matchTeamScoreInput',
+    'matchOppScoreInput',
     'tacticalShapeSelect',
     'applyShapeAllBtn'
   ].forEach(id => {
@@ -207,15 +266,25 @@ export function updateMatchHistoryDropdown() {
   const select = document.getElementById('matchHistorySelect');
   if (!select) return;
 
-  const savedMatches = Object.values(appState.matchesByTeam || {}).sort((a, b) =>
-    (b.date || '').localeCompare(a.date || '')
-  );
+  const { seasons, activeSeasonId, selectedSeasonId } = getClubSeasonsState();
+  const savedMatches = Object.values(appState.matchesByTeam || {})
+    .filter(m => {
+      if (!selectedSeasonId || selectedSeasonId === 'ALL') return true;
+      return resolveMatchSeasonId(m, seasons, activeSeasonId) === selectedSeasonId;
+    })
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
   let html = '<option value="">-- Jump to Saved Match --</option>';
   savedMatches.forEach(m => {
     const opp = m.opposition ? ` vs ${m.opposition}` : '';
+    const vTag = m.venueType === 'AWAY' ? ' (A)' : m.venueType === 'NEUTRAL' ? ' (N)' : '';
+    const outcome = computeFixtureOutcome(m);
+    const scoreTag =
+      m.teamScore !== null && m.teamScore !== undefined && m.oppScore !== null && m.oppScore !== undefined
+        ? ` [${m.teamScore}-${m.oppScore}${outcome ? ' ' + outcome : ''}]`
+        : '';
     const selected = m.date === appState.selectedDate ? 'selected' : '';
-    html += `<option value="${m.date}" ${selected}>📅 ${m.date}${opp} (${m.formation || '7v7'})</option>`;
+    html += `<option value="${m.date}" ${selected}>📅 ${m.date}${opp}${vTag}${scoreTag}</option>`;
   });
   select.innerHTML = html;
 }
@@ -311,6 +380,39 @@ export async function applyShapeToAllQuarters() {
 export async function onOppositionInputChange(opposition) {
   if (!canEditCurrentTeam()) return;
   await saveMatchMetadata({ opposition: opposition.trim() });
+}
+
+export async function onFixtureFieldChange(field, value) {
+  if (!canEditCurrentTeam()) return;
+  const allowed = ['venueType', 'kickoffTime', 'venue', 'competition'];
+  if (!allowed.includes(field)) return;
+  await saveMatchMetadata({ [field]: typeof value === 'string' ? value.trim() : value });
+}
+
+export async function onMatchScoreChange() {
+  if (!canEditCurrentTeam()) return;
+  const rawTeam = document.getElementById('matchTeamScoreInput')?.value;
+  const rawOpp = document.getElementById('matchOppScoreInput')?.value;
+  const teamScore = normalizeScoreValue(rawTeam);
+  const oppScore = normalizeScoreValue(rawOpp);
+  const current = getCurrentMatchDoc();
+  let fixtureStatus = current.fixtureStatus || 'scheduled';
+  if (teamScore !== null && oppScore !== null && fixtureStatus === 'scheduled') {
+    fixtureStatus = 'completed';
+  }
+  await saveMatchMetadata({ teamScore, oppScore, fixtureStatus });
+}
+
+export async function syncLoggedGoalsToCurrentMatch() {
+  if (!canEditCurrentTeam()) return;
+  const match = getCurrentMatchDoc();
+  const loggedGoals = countLoggedTeamGoals(match.matchId, appState.lineupsByMatch);
+  const currentOpp = normalizeScoreValue(document.getElementById('matchOppScoreInput')?.value);
+  await saveMatchMetadata({
+    teamScore: loggedGoals,
+    oppScore: currentOpp !== null ? currentOpp : match.oppScore ?? 0,
+    fixtureStatus: 'completed'
+  });
 }
 
 export async function assignPlayer(posId, playerName) {

@@ -8,6 +8,10 @@ import {
   getPlayerDisplayName,
   getCurrentMatchDoc,
   getMatchId,
+  getClubSeasonsState,
+  getMatchesForTeamAndSeason,
+  classifyAndSortFixtures,
+  computeSeasonSummary,
   addClubPlayer,
   updatePlayerPreferredGroup,
   bulkAddClubPlayers,
@@ -44,17 +48,80 @@ import {
 
 export function renderStats() {
   const scopeSelect = document.getElementById('statsScope');
+  const { seasons, activeSeasonId, selectedSeasonId } = getClubSeasonsState();
+
+  // Populate Season-aware Stats Scope dropdown while preserving user's chosen option
+  if (scopeSelect) {
+    const prevValue = scopeSelect.value || 'match';
+    const opts = [`<option value="match">Selected Match Date</option>`];
+    seasons.forEach(s => {
+      const tag = s.archived ? ' (Archived)' : s.seasonId === activeSeasonId ? ' (Active)' : '';
+      opts.push(`<option value="season:${s.seasonId}">🗓️ Season ${s.label}${tag}</option>`);
+    });
+    opts.push(`<option value="all">📚 All Seasons (All-Time)</option>`);
+    scopeSelect.innerHTML = opts.join('');
+
+    const validValues = new Set(['match', 'all', ...seasons.map(s => `season:${s.seasonId}`)]);
+    if (prevValue === 'season') {
+      const target = selectedSeasonId && selectedSeasonId !== 'ALL' ? selectedSeasonId : activeSeasonId;
+      scopeSelect.value = `season:${target}`;
+    } else if (validValues.has(prevValue)) {
+      scopeSelect.value = prevValue;
+    } else {
+      scopeSelect.value = 'match';
+    }
+  }
+
   const scope = scopeSelect ? scopeSelect.value : 'match';
   const currentTeam = getSelectedTeam();
   const teamPlayers = getTeamPlayers(currentTeam.teamId);
 
   const currentMatchId = getMatchId(currentTeam.teamId, appState.selectedDate);
-  const matchIdsToCount =
-    scope === 'match'
-      ? [currentMatchId]
-      : Object.keys(appState.matchesByTeam || {}).length > 0
-      ? Object.keys(appState.matchesByTeam)
-      : [currentMatchId];
+  let matchIdsToCount = [currentMatchId];
+  let seasonSummaryTarget = null;
+
+  if (scope === 'all') {
+    const allIds = Object.keys(appState.matchesByTeam || {});
+    matchIdsToCount = allIds.length > 0 ? allIds : [currentMatchId];
+    seasonSummaryTarget = 'ALL';
+  } else if (scope.startsWith('season:')) {
+    const targetSeasonId = scope.slice('season:'.length);
+    const seasonMatches = getMatchesForTeamAndSeason(currentTeam.teamId, targetSeasonId);
+    matchIdsToCount = Object.keys(seasonMatches);
+    seasonSummaryTarget = targetSeasonId;
+  }
+
+  // Render optional Season Record banner above stats table
+  const summaryBar = document.getElementById('statsSeasonSummaryBar');
+  if (summaryBar) {
+    if (seasonSummaryTarget) {
+      const { all } = classifyAndSortFixtures({
+        matches: appState.allMatches || {},
+        lineupsByMatch: appState.lineupsByMatch || {},
+        teamId: currentTeam.teamId,
+        seasonId: seasonSummaryTarget,
+        seasons,
+        activeSeasonId
+      });
+      const rec = computeSeasonSummary(all);
+      const seasonObj = seasons.find(s => s.seasonId === seasonSummaryTarget);
+      const label = seasonSummaryTarget === 'ALL' ? 'All Seasons' : `Season ${seasonObj?.label || seasonSummaryTarget}`;
+      const gd = rec.goalDiff > 0 ? `+${rec.goalDiff}` : String(rec.goalDiff);
+      summaryBar.classList.remove('hidden');
+      summaryBar.innerHTML = `
+        <div class="flex items-center justify-between gap-2 text-[11px]">
+          <span class="font-bold text-emerald-300">🗓️ ${label}</span>
+          <div class="flex items-center gap-2 font-mono font-bold">
+            <span class="text-white">${rec.played}P</span>
+            <span class="text-emerald-400">${rec.wins}W-${rec.draws}D-${rec.losses}L</span>
+            <span class="text-sky-300">${rec.goalsFor}:${rec.goalsAgainst} (${gd})</span>
+          </div>
+        </div>`;
+    } else {
+      summaryBar.classList.add('hidden');
+      summaryBar.innerHTML = '';
+    }
+  }
 
   const stats = computePlayerStats({
     roster: teamPlayers.map(p => ({ name: getPlayerDisplayName(p), playerObj: p })),

@@ -46,7 +46,23 @@ import {
   generateClubJoinCode,
   generateClubSlug,
   extractUFootballVersionRank,
-  parseUFootballPayloadFromString
+  parseUFootballPayloadFromString,
+  VENUE_TYPES,
+  FIXTURE_COMPETITIONS,
+  FIXTURE_STATUSES,
+  normalizeSeasonId,
+  inferSeasonFromDate,
+  suggestNextSeason,
+  resolveMatchSeasonId,
+  getNormalizedClubSeasons,
+  normalizeScoreValue,
+  countLoggedTeamGoals,
+  computeFixtureOutcome,
+  resolveFixtureStatus,
+  classifyAndSortFixtures,
+  computeSeasonSummary,
+  formatFixtureDateShort,
+  formatFixtureWhatsAppText
 } from './engine.js';
 
 export {
@@ -63,7 +79,23 @@ export {
   generateClubJoinCode,
   generateClubSlug,
   extractUFootballVersionRank,
-  parseUFootballPayloadFromString
+  parseUFootballPayloadFromString,
+  VENUE_TYPES,
+  FIXTURE_COMPETITIONS,
+  FIXTURE_STATUSES,
+  normalizeSeasonId,
+  inferSeasonFromDate,
+  suggestNextSeason,
+  resolveMatchSeasonId,
+  getNormalizedClubSeasons,
+  normalizeScoreValue,
+  countLoggedTeamGoals,
+  computeFixtureOutcome,
+  resolveFixtureStatus,
+  classifyAndSortFixtures,
+  computeSeasonSummary,
+  formatFixtureDateShort,
+  formatFixtureWhatsAppText
 };
 
 const LOCAL_CLUB_STORE_KEY = 'matchday_club_store_v3';
@@ -106,6 +138,8 @@ function createInitialSeedData(adminUid = 'local_coach_1', adminEmail = 'neil@st
     };
   });
 
+  const defaultSeason = inferSeasonFromDate();
+
   return {
     clubs: {
       [DEFAULT_CLUB_ID]: {
@@ -115,6 +149,8 @@ function createInitialSeedData(adminUid = 'local_coach_1', adminEmail = 'neil@st
         joinCode: 'STRAFFAN-2026',
         joinCodeEnabled: true,
         joinDefaultRole: 'coach',
+        activeSeasonId: defaultSeason.seasonId,
+        seasons: [{ ...defaultSeason, createdAt: new Date().toISOString() }],
         createdAt: new Date().toISOString()
       }
     },
@@ -205,6 +241,7 @@ export const appState = {
   allClubTeamRequests: [], // Team access requests (Coach own requests, Lead age-group requests, Admin all requests)
   selectedTeamId: localStorage.getItem('matchday_selected_team_v3') || 'u10_white',
   selectedDate: new Date().toISOString().split('T')[0],
+  selectedSeasonId: localStorage.getItem('matchday_selected_season_v1') || '',
   currentQuarter: 1,
   players: [], // All players in club/ageGroup
   allMatches: {}, // { [matchId]: matchDoc } across all club teams
@@ -1453,6 +1490,58 @@ export function getPlayerDisplayName(playerObjOrName) {
   return `${playerObjOrName.firstName}${lastInitial}`.trim();
 }
 
+export function getClubSeasonsState() {
+  const { seasons, activeSeasonId } = getNormalizedClubSeasons(appState.club, appState.allMatches);
+  let selectedSeasonId = appState.selectedSeasonId || '';
+  if (selectedSeasonId !== 'ALL') {
+    const normalized = normalizeSeasonId(selectedSeasonId);
+    if (normalized && seasons.some(s => s.seasonId === normalized)) {
+      selectedSeasonId = normalized;
+    } else {
+      selectedSeasonId = activeSeasonId;
+    }
+  }
+  const selectedSeason =
+    selectedSeasonId === 'ALL'
+      ? null
+      : seasons.find(s => s.seasonId === selectedSeasonId) || seasons[0] || null;
+  return {
+    seasons,
+    activeSeasonId,
+    selectedSeasonId,
+    selectedSeason,
+    isSelectedSeasonArchived: Boolean(selectedSeason?.archived)
+  };
+}
+
+export function selectSeason(seasonId) {
+  const next = seasonId === 'ALL' ? 'ALL' : normalizeSeasonId(seasonId || '');
+  appState.selectedSeasonId = next;
+  try {
+    if (next) {
+      localStorage.setItem('matchday_selected_season_v1', next);
+    } else {
+      localStorage.removeItem('matchday_selected_season_v1');
+    }
+  } catch (_) {}
+  notifyAppState();
+}
+
+export function getMatchesForTeamAndSeason(teamId = appState.selectedTeamId, seasonIdInput = null) {
+  const { seasons, activeSeasonId, selectedSeasonId } = getClubSeasonsState();
+  const targetSeason = seasonIdInput === null ? selectedSeasonId : seasonIdInput;
+  const result = {};
+  Object.values(appState.allMatches || {}).forEach(m => {
+    if (!m || m.teamId !== teamId) return;
+    if (targetSeason && targetSeason !== 'ALL') {
+      const mSeason = resolveMatchSeasonId(m, seasons, activeSeasonId);
+      if (mSeason !== normalizeSeasonId(targetSeason)) return;
+    }
+    result[m.matchId] = m;
+  });
+  return result;
+}
+
 export function getCurrentMatchDoc() {
   const team = getSelectedTeam();
   const matchId = getMatchId(team.teamId, appState.selectedDate);
@@ -1465,14 +1554,43 @@ export function getCurrentMatchDoc() {
     existing?.tacticalShape && validShapes.includes(existing.tacticalShape)
       ? existing.tacticalShape
       : defaultShape;
+  const { seasons, activeSeasonId } = getClubSeasonsState();
+  const resolvedSeasonId = resolveMatchSeasonId(
+    existing || { date: appState.selectedDate },
+    seasons,
+    activeSeasonId
+  );
 
   return existing
-    ? { ...existing, formation, periodCount, tacticalShape }
+    ? {
+        venueType: 'HOME',
+        kickoffTime: '',
+        venue: '',
+        competition: 'League',
+        fixtureStatus: 'scheduled',
+        teamScore: null,
+        oppScore: null,
+        scoreNotes: '',
+        ...existing,
+        seasonId: existing.seasonId || resolvedSeasonId,
+        formation,
+        periodCount,
+        tacticalShape
+      }
     : {
         matchId,
         teamId: team.teamId,
         date: appState.selectedDate,
+        seasonId: resolvedSeasonId,
         opposition: '',
+        venueType: 'HOME',
+        kickoffTime: '',
+        venue: '',
+        competition: 'League',
+        fixtureStatus: 'scheduled',
+        teamScore: null,
+        oppScore: null,
+        scoreNotes: '',
         qtrMins: team.defaultQtrMins || 12,
         periodCount,
         formation,
@@ -1527,10 +1645,13 @@ export function getHistoricalSeasonFairnessSeed(
   const playerNames = teamPlayers.map(p => getPlayerDisplayName(p));
   const currentMatch = getCurrentMatchDoc();
   const baseUnitMins = parseFloat(currentMatch.qtrMins) || team.defaultQtrMins || 12;
+  const { seasons, activeSeasonId } = getClubSeasonsState();
+  const targetSeasonId = resolveMatchSeasonId(currentMatch, seasons, activeSeasonId);
 
-  const priorMatches = Object.values(appState.allMatches || {}).filter(
-    m => m.teamId === teamId && m.date && m.date !== excludeDateStr
-  );
+  const priorMatches = Object.values(appState.allMatches || {}).filter(m => {
+    if (!m || m.teamId !== teamId || !m.date || m.date === excludeDateStr) return false;
+    return resolveMatchSeasonId(m, seasons, activeSeasonId) === targetSeasonId;
+  });
 
   return computeHistoricalSeasonFairnessSeed({
     playerNames,
@@ -1580,12 +1701,33 @@ export function selectDate(dateStr) {
   }
 }
 
+export function selectTeamAndDate(teamId, dateStr) {
+  if (teamId) {
+    appState.selectedTeamId = teamId;
+    try {
+      localStorage.setItem('matchday_selected_team_v3', teamId);
+    } catch (_) {}
+  }
+  if (dateStr) {
+    appState.selectedDate = dateStr;
+  }
+  appState.currentQuarter = 1;
+  if (appState.mode === 'firebase' && appState.currentUser) {
+    startFirestoreSubscriptions(appState.currentUser);
+  } else {
+    hydrateAppStateFromLocalStore();
+  }
+}
+
 export async function saveMatchMetadata(updates) {
   const current = getCurrentMatchDoc();
   const clubId = getActiveClubId();
+  const { seasons, activeSeasonId } = getClubSeasonsState();
+  const merged = { ...current, ...updates };
+  const seasonId = resolveMatchSeasonId(merged, seasons, activeSeasonId);
   const updatedMatch = {
-    ...current,
-    ...updates,
+    ...merged,
+    seasonId,
     clubId,
     updatedAt: new Date().toISOString(),
     updatedBy: appState.currentUser?.uid || 'local_coach_1'
@@ -1606,6 +1748,193 @@ export async function saveMatchMetadata(updates) {
   } else {
     const store = loadLocalStore();
     store.matches[updatedMatch.matchId] = updatedMatch;
+    saveLocalStore(store);
+  }
+}
+
+/**
+ * Milestone 18: Create or update a scheduled fixture / match result for any editable team & date.
+ * Supports rescheduling (changing teamId or date) while preserving existing quarter lineups.
+ */
+export async function saveFixture({
+  prevMatchId = '',
+  teamId,
+  date,
+  opposition = '',
+  venueType = 'HOME',
+  kickoffTime = '',
+  venue = '',
+  competition = 'League',
+  fixtureStatus = 'scheduled',
+  teamScore = null,
+  oppScore = null,
+  scoreNotes = '',
+  seasonId = ''
+}) {
+  const cleanTeamId = teamId || appState.selectedTeamId;
+  const cleanDate = (date || '').trim();
+  if (!cleanTeamId || !cleanDate) {
+    throw new Error('Please select a team and fixture date.');
+  }
+
+  const team =
+    appState.allClubTeams.find(t => t.teamId === cleanTeamId) ||
+    appState.teams.find(t => t.teamId === cleanTeamId) ||
+    getSelectedTeam();
+  const clubId = getActiveClubId();
+  const newMatchId = getMatchId(cleanTeamId, cleanDate);
+  const isMoving = Boolean(prevMatchId && prevMatchId !== newMatchId);
+
+  if (isMoving && appState.allMatches[newMatchId]) {
+    throw new Error(`A fixture already exists for ${team.name} on ${cleanDate}.`);
+  }
+
+  const existing = (prevMatchId && appState.allMatches[prevMatchId]) || appState.allMatches[newMatchId] || null;
+  const { seasons, activeSeasonId } = getClubSeasonsState();
+  const resolvedSeasonId =
+    seasonId && seasonId !== 'ALL'
+      ? normalizeSeasonId(seasonId)
+      : resolveMatchSeasonId({ date: cleanDate, seasonId: existing?.seasonId }, seasons, activeSeasonId);
+
+  const normTeamScore = normalizeScoreValue(teamScore);
+  const normOppScore = normalizeScoreValue(oppScore);
+  let resolvedStatus = FIXTURE_STATUSES.includes(fixtureStatus) ? fixtureStatus : 'scheduled';
+  if (
+    resolvedStatus === 'scheduled' &&
+    normTeamScore !== null &&
+    normOppScore !== null
+  ) {
+    resolvedStatus = 'completed';
+  }
+
+  const formation = existing?.formation || team.defaultFormation || '7v7';
+  const periodCount = Number(existing?.periodCount) || Number(team.defaultPeriods) || 4;
+  const tacticalShape = existing?.tacticalShape || getDefaultShapeForFormat(formation);
+
+  const fixtureDoc = {
+    ...(existing || {}),
+    matchId: newMatchId,
+    clubId,
+    teamId: cleanTeamId,
+    date: cleanDate,
+    seasonId: resolvedSeasonId,
+    opposition: String(opposition || '').trim(),
+    venueType: VENUE_TYPES.includes(venueType) ? venueType : 'HOME',
+    kickoffTime: String(kickoffTime || '').trim(),
+    venue: String(venue || '').trim(),
+    competition: String(competition || 'League').trim() || 'League',
+    fixtureStatus: resolvedStatus,
+    teamScore: normTeamScore,
+    oppScore: normOppScore,
+    scoreNotes: String(scoreNotes || '').trim(),
+    qtrMins: parseFloat(existing?.qtrMins) || team.defaultQtrMins || 12,
+    periodCount,
+    formation,
+    tacticalShape,
+    updatedAt: new Date().toISOString(),
+    updatedBy: appState.currentUser?.uid || 'local_coach_1'
+  };
+
+  // Prepare migrated lineups if date/team changed
+  const oldLineups = isMoving ? appState.lineupsByMatch[prevMatchId] || {} : {};
+  const migratedLineups = {};
+  if (isMoving) {
+    Object.values(oldLineups).forEach(qDoc => {
+      if (!qDoc) return;
+      const newLId = getLineupId(newMatchId, qDoc.quarter);
+      migratedLineups[qDoc.quarter] = {
+        ...qDoc,
+        lineupId: newLId,
+        matchId: newMatchId,
+        teamId: cleanTeamId,
+        date: cleanDate,
+        clubId
+      };
+    });
+  }
+
+  // Optimistic state update
+  if (isMoving) {
+    delete appState.allMatches[prevMatchId];
+    delete appState.matchesByTeam[prevMatchId];
+    delete appState.lineupsByMatch[prevMatchId];
+    if (Object.keys(migratedLineups).length > 0) {
+      appState.lineupsByMatch[newMatchId] = migratedLineups;
+    }
+  }
+  appState.allMatches[newMatchId] = fixtureDoc;
+  if (cleanTeamId === appState.selectedTeamId) {
+    appState.matchesByTeam[newMatchId] = fixtureDoc;
+  }
+  notifyAppState();
+
+  if (appState.mode === 'firebase') {
+    const { db } = getFirebaseServices();
+    appState.syncState = 'syncing';
+    notifyAppState();
+    await setDoc(doc(db, 'matches', newMatchId), fixtureDoc, { merge: true });
+    if (isMoving) {
+      for (const qDoc of Object.values(migratedLineups)) {
+        await setDoc(doc(db, 'lineups', qDoc.lineupId), qDoc, { merge: true });
+      }
+      for (const oldQ of Object.values(oldLineups)) {
+        if (oldQ?.lineupId) {
+          await deleteDoc(doc(db, 'lineups', oldQ.lineupId)).catch(() => {});
+        }
+      }
+      await deleteDoc(doc(db, 'matches', prevMatchId)).catch(() => {});
+    }
+    appState.syncState = 'synced';
+    notifyAppState();
+  } else {
+    const store = loadLocalStore();
+    store.matches[newMatchId] = fixtureDoc;
+    if (isMoving) {
+      delete store.matches[prevMatchId];
+      Object.values(oldLineups).forEach(oldQ => {
+        if (oldQ?.lineupId) delete store.lineups[oldQ.lineupId];
+      });
+      Object.values(migratedLineups).forEach(newQ => {
+        store.lineups[newQ.lineupId] = newQ;
+      });
+    }
+    saveLocalStore(store);
+  }
+
+  return fixtureDoc;
+}
+
+/**
+ * Milestone 18: Delete a fixture and its associated period lineups.
+ */
+export async function deleteFixture(matchId) {
+  if (!matchId) return;
+  const oldLineups = appState.lineupsByMatch[matchId] || {};
+
+  // Optimistic removal
+  delete appState.allMatches[matchId];
+  delete appState.matchesByTeam[matchId];
+  delete appState.lineupsByMatch[matchId];
+  notifyAppState();
+
+  if (appState.mode === 'firebase') {
+    const { db } = getFirebaseServices();
+    appState.syncState = 'syncing';
+    notifyAppState();
+    for (const qDoc of Object.values(oldLineups)) {
+      if (qDoc?.lineupId) {
+        await deleteDoc(doc(db, 'lineups', qDoc.lineupId)).catch(() => {});
+      }
+    }
+    await deleteDoc(doc(db, 'matches', matchId));
+    appState.syncState = 'synced';
+    notifyAppState();
+  } else {
+    const store = loadLocalStore();
+    delete store.matches[matchId];
+    Object.values(oldLineups).forEach(qDoc => {
+      if (qDoc?.lineupId) delete store.lineups[qDoc.lineupId];
+    });
     saveLocalStore(store);
   }
 }
@@ -2849,7 +3178,14 @@ export async function claimAdditionalInvite(inviteId) {
   }
 }
 
-export async function updateClubSettings({ name, shortName, joinCodeEnabled, logoDataUrl }) {
+export async function updateClubSettings({
+  name,
+  shortName,
+  joinCodeEnabled,
+  logoDataUrl,
+  seasons,
+  activeSeasonId
+}) {
   const clubId = getActiveClubId();
   const patch = {};
   if (name !== undefined && name.trim()) patch.name = name.trim();
@@ -2860,6 +3196,12 @@ export async function updateClubSettings({ name, shortName, joinCodeEnabled, log
       throw new Error('Logo image is too large after compression. Please try a simpler image.');
     }
     patch.logoDataUrl = logoDataUrl || '';
+  }
+  if (Array.isArray(seasons)) {
+    patch.seasons = seasons;
+  }
+  if (activeSeasonId !== undefined && activeSeasonId) {
+    patch.activeSeasonId = normalizeSeasonId(activeSeasonId);
   }
   patch.updatedAt = new Date().toISOString();
 
@@ -2890,6 +3232,74 @@ export async function updateClubSettings({ name, shortName, joinCodeEnabled, log
     }
     saveLocalStore(store);
   }
+}
+
+/**
+ * Milestone 18: Club Season Management (Create, Set Active, Archive / Unarchive)
+ */
+export async function createClubSeason({ label, startDate = '', endDate = '', setAsActive = true }) {
+  if (!isClubAdmin(appState.userProfile)) {
+    throw new Error('Only Club Admins can create seasons.');
+  }
+  const cleanLabel = String(label || '').trim();
+  const seasonId = normalizeSeasonId(cleanLabel);
+  if (!cleanLabel || !seasonId) {
+    throw new Error('Enter a valid season name (e.g. 2027/28).');
+  }
+
+  const { seasons, activeSeasonId } = getClubSeasonsState();
+  if (seasons.some(s => s.seasonId === seasonId)) {
+    throw new Error(`Season "${cleanLabel}" already exists.`);
+  }
+
+  const newSeason = {
+    seasonId,
+    label: cleanLabel,
+    startDate: String(startDate || '').trim(),
+    endDate: String(endDate || '').trim(),
+    archived: false,
+    createdAt: new Date().toISOString()
+  };
+
+  const nextSeasons = [newSeason, ...seasons];
+  const nextActiveId = setAsActive ? seasonId : activeSeasonId;
+
+  await updateClubSettings({ seasons: nextSeasons, activeSeasonId: nextActiveId });
+  if (setAsActive) {
+    selectSeason(seasonId);
+  }
+  return newSeason;
+}
+
+export async function setClubActiveSeason(seasonId) {
+  if (!isClubAdmin(appState.userProfile)) {
+    throw new Error('Only Club Admins can change the active season.');
+  }
+  const targetId = normalizeSeasonId(seasonId);
+  const { seasons } = getClubSeasonsState();
+  if (!seasons.some(s => s.seasonId === targetId)) {
+    throw new Error('Selected season not found.');
+  }
+  const updatedSeasons = seasons.map(s =>
+    s.seasonId === targetId ? { ...s, archived: false } : s
+  );
+  await updateClubSettings({ seasons: updatedSeasons, activeSeasonId: targetId });
+  selectSeason(targetId);
+}
+
+export async function toggleClubSeasonArchived(seasonId, archived) {
+  if (!isClubAdmin(appState.userProfile)) {
+    throw new Error('Only Club Admins can archive seasons.');
+  }
+  const targetId = normalizeSeasonId(seasonId);
+  const { seasons, activeSeasonId } = getClubSeasonsState();
+  if (archived && targetId === activeSeasonId) {
+    throw new Error('Set another season as Active before archiving the current season.');
+  }
+  const updatedSeasons = seasons.map(s =>
+    s.seasonId === targetId ? { ...s, archived: Boolean(archived) } : s
+  );
+  await updateClubSettings({ seasons: updatedSeasons, activeSeasonId });
 }
 
 export async function createClubTeam({ name, ageGroup, defaultFormation = '7v7', defaultQtrMins = 12, defaultPeriods = 4 }) {

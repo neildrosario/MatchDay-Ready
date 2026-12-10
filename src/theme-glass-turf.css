@@ -74,11 +74,11 @@ html[data-ui="glass-turf"] body {
 }
 
 /* Outdoor sideline legibility boost on subtle text */
-html[data-ui="glass-turf"] :is(header, main, #bottomNav, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) .text-slate-400 {
+html[data-ui="glass-turf"] :is(header, main, #bottomNav, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) .text-slate-400 {
   color: #b7c9c2;
 }
 
-html[data-ui="glass-turf"] :is(header, main, #bottomNav, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) .text-slate-300 {
+html[data-ui="glass-turf"] :is(header, main, #bottomNav, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) .text-slate-300 {
   color: #dce8e3;
 }
 
@@ -138,29 +138,29 @@ html[data-ui="glass-turf"] #glassPreviewBanner {
 /* --------------------------------------------------------------------------
    3. Glassmorphic Cards, Accordions, Inputs & Modals (All 4 Views + 5 Modals)
    -------------------------------------------------------------------------- */
-html[data-ui="glass-turf"] :is(main, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-slate-800, .bg-slate-800\/95, .bg-slate-800\/90, .bg-slate-800\/80) {
+html[data-ui="glass-turf"] :is(main, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-slate-800, .bg-slate-800\/95, .bg-slate-800\/90, .bg-slate-800\/80) {
   background: var(--glass-bg);
   border-color: var(--glass-border);
   box-shadow: var(--glass-shadow), var(--glass-highlight);
 }
 
-html[data-ui="glass-turf"] :is(main, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-slate-800, .bg-slate-800\/95, .bg-slate-800\/90, .bg-slate-800\/80):not(.rounded-full):not(button):not(span):not(select) {
+html[data-ui="glass-turf"] :is(main, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-slate-800, .bg-slate-800\/95, .bg-slate-800\/90, .bg-slate-800\/80):not(.rounded-full):not(button):not(span):not(select) {
   border-radius: 0.875rem;
 }
 
 /* Keep rounded pills/buttons inside cards crisp */
-html[data-ui="glass-turf"] :is(main, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(button, span, select):is(.bg-slate-800, .bg-slate-800\/95, .bg-slate-800\/90, .bg-slate-800\/80):not(.rounded-full) {
+html[data-ui="glass-turf"] :is(main, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(button, span, select):is(.bg-slate-800, .bg-slate-800\/95, .bg-slate-800\/90, .bg-slate-800\/80):not(.rounded-full) {
   border-radius: 0.55rem;
   box-shadow: var(--glass-highlight);
 }
 
 /* Nested dark glass rows, inputs, textareas & selects */
-html[data-ui="glass-turf"] :is(main, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-slate-900, .bg-slate-900\/90, .bg-slate-900\/80, .bg-slate-900\/70, .bg-slate-900\/60) {
+html[data-ui="glass-turf"] :is(main, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-slate-900, .bg-slate-900\/90, .bg-slate-900\/80, .bg-slate-900\/70, .bg-slate-900\/60) {
   background: var(--glass-bg-deep);
   border-color: rgba(167, 243, 208, 0.14);
 }
 
-html[data-ui="glass-turf"] :is(main, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+html[data-ui="glass-turf"] :is(main, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
   background: rgba(5, 14, 12, 0.86);
   border-color: rgba(167, 243, 208, 0.2);
   border-radius: 0.55rem;
@@ -168,28 +168,28 @@ html[data-ui="glass-turf"] :is(main, #swapModal, #eventModal, #betaImportModal, 
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-html[data-ui="glass-turf"] :is(header, main, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(input, select, textarea):focus {
+html[data-ui="glass-turf"] :is(header, main, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(input, select, textarea):focus {
   outline: none;
   border-color: rgba(52, 211, 153, 0.72);
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3);
 }
 
 /* Secondary slate-700 buttons -> frosted glass buttons */
-html[data-ui="glass-turf"] :is(main, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button:is(.bg-slate-700, .bg-slate-700\/80) {
+html[data-ui="glass-turf"] :is(main, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button:is(.bg-slate-700, .bg-slate-700\/80) {
   background: rgba(20, 43, 37, 0.82);
   border: 1px solid rgba(167, 243, 208, 0.18);
   box-shadow: var(--glass-highlight);
   transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
 }
 
-html[data-ui="glass-turf"] :is(main, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button:is(.bg-slate-700, .bg-slate-700\/80):hover {
+html[data-ui="glass-turf"] :is(main, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button:is(.bg-slate-700, .bg-slate-700\/80):hover {
   background: rgba(26, 56, 48, 0.92);
   border-color: rgba(52, 211, 153, 0.34);
 }
 
 /* Primary emerald/indigo/amber action buttons -> luminous tactile pills */
 html[data-ui="glass-turf"] main button.bg-emerald-600,
-html[data-ui="glass-turf"] :is(#swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button.bg-emerald-600 {
+html[data-ui="glass-turf"] :is(#fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button.bg-emerald-600 {
   background: linear-gradient(135deg, #10b981 0%, #059669 100%);
   border: 1px solid rgba(110, 231, 183, 0.45);
   box-shadow: 0 6px 16px -6px rgba(16, 185, 129, 0.65), var(--glass-highlight);
@@ -215,11 +215,11 @@ html[data-ui="glass-turf"] main button:active {
 }
 
 /* Modal Backdrops & Glass Dialog Panels */
-html[data-ui="glass-turf"] :is(#swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
+html[data-ui="glass-turf"] :is(#fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
   background: rgba(2, 9, 7, 0.8);
 }
 
-html[data-ui="glass-turf"] :is(#swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div {
+html[data-ui="glass-turf"] :is(#fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div {
   background: var(--glass-bg-elevated);
   border: 1px solid var(--glass-border-strong);
   border-radius: 1.1rem;
@@ -502,7 +502,7 @@ html[data-ui="glass-turf"] #bottomNav #nav-admin[aria-current="page"] {
     backdrop-filter: blur(10px) saturate(130%);
   }
 
-  html[data-ui="glass-turf"] :is(#swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
+  html[data-ui="glass-turf"] :is(#fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
   }
@@ -519,7 +519,7 @@ html[data-ui="glass-turf"] #bottomNav #nav-admin[aria-current="page"] {
   html[data-ui="glass-turf"] header,
   html[data-ui="glass-turf"] #bottomNav,
   html[data-ui="glass-turf"] main :is(.bg-slate-800, .bg-slate-800\/95, .bg-slate-800\/90, .bg-slate-800\/80),
-  html[data-ui="glass-turf"] :is(#swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
+  html[data-ui="glass-turf"] :is(#fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

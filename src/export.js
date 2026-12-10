@@ -50,10 +50,23 @@ export async function exportTeamSheet() {
     }
   }
 
-  if (titleEl) titleEl.innerText = `${clubName} • ${team.name}${oppText}`;
+  if (titleEl) {
+    const hasScore =
+      match.teamScore !== null &&
+      match.teamScore !== undefined &&
+      match.oppScore !== null &&
+      match.oppScore !== undefined;
+    const scoreSuffix = hasScore ? ` (${match.teamScore}–${match.oppScore})` : '';
+    titleEl.innerText = `${clubName} • ${team.name}${oppText}${scoreSuffix}`;
+  }
   if (dateEl) {
     const totalMins = (parseFloat(match.qtrMins) || 12) * periodCount;
-    dateEl.innerText = `📅 Date: ${dateStr}   •   ⏱️ Duration: ${periodCount} × ${match.qtrMins}${unitLabel} (${totalMins} mins total)`;
+    const koPart = match.kickoffTime ? ` @ ${match.kickoffTime}` : '';
+    const venueTypeLabel =
+      match.venueType === 'AWAY' ? '✈️ Away' : match.venueType === 'NEUTRAL' ? '⚖️ Neutral' : '🏠 Home';
+    const venuePart = match.venue ? ` (${match.venue})` : '';
+    const compPart = match.competition ? `   •   🏆 ${match.competition}` : '';
+    dateEl.innerText = `📅 ${dateStr}${koPart}   •   ${venueTypeLabel}${venuePart}${compPart}   •   ⏱️ ${periodCount} × ${match.qtrMins}${unitLabel} (${totalMins}m)`;
   }
 
   const qShapes = periods.map(q => getQuarterLineupDoc(q).tacticalShape);

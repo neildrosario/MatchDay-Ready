@@ -53,6 +53,9 @@ import {
   onTacticalShapeChange,
   applyShapeToAllQuarters,
   onOppositionInputChange,
+  onFixtureFieldChange,
+  onMatchScoreChange,
+  syncLoggedGoalsToCurrentMatch,
   openSwapModal,
   closeSwapModal,
   executeSwap,
@@ -89,6 +92,20 @@ import {
   handlePublishSquadSplit,
   copySquadSplitWhatsApp
 } from './splitter.js';
+import {
+  renderFixturesCalendar,
+  setFixtureFilter,
+  setFixtureTeamScope,
+  onSeasonSelectChange,
+  openFixtureOnPitch,
+  openSeasonAdminFromFixtures,
+  copyFixturesWhatsApp,
+  openFixtureModal,
+  closeFixtureModal,
+  setFixtureVenueTypeUI,
+  syncLoggedGoalsToFixtureForm,
+  handleSaveFixtureSubmit
+} from './fixtures.js';
 import { exportTeamSheet } from './export.js';
 import {
   initMatchTimer,
@@ -120,7 +137,7 @@ let currentView = 'pitch';
 
 function getVisibleViews() {
   const activeProfile = getActiveUserProfile();
-  const views = ['pitch'];
+  const views = ['pitch', 'fixtures'];
   if (canViewSplitterTab(activeProfile)) views.push('splitter');
   if (canViewStatsTab(activeProfile)) views.push('stats');
   if (isClubAdmin(activeProfile)) views.push('admin');
@@ -146,11 +163,13 @@ export function switchView(view) {
 
 function applyViewSwitch(view) {
   document.getElementById('view-pitch')?.classList.toggle('hidden', view !== 'pitch');
+  document.getElementById('view-fixtures')?.classList.toggle('hidden', view !== 'fixtures');
   document.getElementById('view-splitter')?.classList.toggle('hidden', view !== 'splitter');
   document.getElementById('view-stats')?.classList.toggle('hidden', view !== 'stats');
   document.getElementById('view-admin')?.classList.toggle('hidden', view !== 'admin');
 
   const btnPitch = document.getElementById('nav-pitch');
+  const btnFixtures = document.getElementById('nav-fixtures');
   const btnSplitter = document.getElementById('nav-splitter');
   const btnStats = document.getElementById('nav-stats');
   const btnAdmin = document.getElementById('nav-admin');
@@ -168,6 +187,10 @@ function applyViewSwitch(view) {
     btnPitch.className = view === 'pitch' ? activeClass : inactiveClass;
     btnPitch.setAttribute('aria-current', view === 'pitch' ? 'page' : 'false');
   }
+  if (btnFixtures) {
+    btnFixtures.className = view === 'fixtures' ? activeClass : inactiveClass;
+    btnFixtures.setAttribute('aria-current', view === 'fixtures' ? 'page' : 'false');
+  }
   if (btnSplitter) {
     btnSplitter.className = view === 'splitter' ? activeClass : inactiveClass;
     btnSplitter.setAttribute('aria-current', view === 'splitter' ? 'page' : 'false');
@@ -184,6 +207,8 @@ function applyViewSwitch(view) {
 
   if (view === 'pitch') {
     renderPitch();
+  } else if (view === 'fixtures') {
+    renderFixturesCalendar();
   } else if (view === 'splitter') {
     renderSquadSplitter();
   } else if (view === 'admin') {
@@ -207,6 +232,9 @@ Object.assign(window, {
   onTacticalShapeChange,
   applyShapeToAllQuarters,
   onOppositionInputChange,
+  onFixtureFieldChange,
+  onMatchScoreChange,
+  syncLoggedGoalsToCurrentMatch,
   openSwapModal,
   closeSwapModal,
   executeSwap,
@@ -238,6 +266,18 @@ Object.assign(window, {
   handleQuickAddAgeGroupTeam,
   handlePublishSquadSplit,
   copySquadSplitWhatsApp,
+  renderFixturesCalendar,
+  setFixtureFilter,
+  setFixtureTeamScope,
+  onSeasonSelectChange,
+  openFixtureOnPitch,
+  openSeasonAdminFromFixtures,
+  copyFixturesWhatsApp,
+  openFixtureModal,
+  closeFixtureModal,
+  setFixtureVenueTypeUI,
+  syncLoggedGoalsToFixtureForm,
+  handleSaveFixtureSubmit,
   exportTeamSheet,
   toggleMatchTimer,
   resetMatchTimer,
@@ -310,7 +350,9 @@ document.addEventListener('DOMContentLoaded', () => {
       switchView('pitch');
       return;
     }
-    if (currentView === 'splitter') {
+    if (currentView === 'fixtures') {
+      renderFixturesCalendar();
+    } else if (currentView === 'splitter') {
       renderSquadSplitter();
     } else if (currentView === 'stats') {
       renderStats();

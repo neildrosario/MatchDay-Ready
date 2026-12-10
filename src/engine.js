@@ -793,3 +793,406 @@ export function parseUFootballPayloadFromString(rawText = '') {
 
   return null;
 }
+
+// ============================================================================
+// Milestone 18: Season & Fixture Calendar Domain Engine (Pure / Framework-Free)
+// ============================================================================
+
+export const VENUE_TYPES = ['HOME', 'AWAY', 'NEUTRAL'];
+export const FIXTURE_COMPETITIONS = ['League', 'Cup', 'Friendly', 'Blitz', 'Tournament'];
+export const FIXTURE_STATUSES = ['scheduled', 'completed', 'postponed', 'cancelled'];
+
+/**
+ * Normalizes a season label or ID into a clean canonical slug (e.g. "2026/27" -> "2026-27").
+ */
+export function normalizeSeasonId(raw = '') {
+  const cleaned = String(raw || '').trim();
+  if (!cleaned) return '';
+  const twoPartYear = cleaned.match(/^(\d{4})\s*[/\-]\s*(\d{2}|\d{4})$/);
+  if (twoPartYear) {
+    const startYear = twoPartYear[1];
+    const endShort = twoPartYear[2].slice(-2);
+    return `${startYear}-${endShort}`;
+  }
+  return cleaned
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 32);
+}
+
+/**
+ * Infers the football season (Aug–Jul) for a given YYYY-MM-DD date string.
+ * Example: "2026-11-14" -> { seasonId: "2026-27", label: "2026/27", startDate: "2026-08-01", endDate: "2027-06-30" }
+ */
+export function inferSeasonFromDate(dateStr = '') {
+  const iso =
+    typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}/.test(dateStr.trim())
+      ? dateStr.trim().slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
+  const year = parseInt(iso.slice(0, 4), 10);
+  const month = parseInt(iso.slice(5, 7), 10);
+  const startYear = month >= 8 ? year : year - 1;
+  const endYear = startYear + 1;
+  const endShort = String(endYear).slice(-2);
+  return {
+    seasonId: `${startYear}-${endShort}`,
+    label: `${startYear}/${endShort}`,
+    startDate: `${startYear}-08-01`,
+    endDate: `${endYear}-06-30`,
+    archived: false
+  };
+}
+
+/**
+ * Suggests the next football season following the newest existing season.
+ */
+export function suggestNextSeason(seasons = [], referenceDateStr = '') {
+  const list = Array.isArray(seasons) ? seasons.filter(Boolean) : [];
+  if (list.length === 0) {
+    return inferSeasonFromDate(referenceDateStr);
+  }
+  let maxStartYear = 0;
+  list.forEach(s => {
+    const m = String(s.seasonId || s.label || '').match(/(\d{4})/);
+    if (m) {
+      const y = parseInt(m[1], 10);
+      if (y > maxStartYear) maxStartYear = y;
+    }
+  });
+  if (!maxStartYear) {
+    const base = inferSeasonFromDate(referenceDateStr);
+    maxStartYear = parseInt(base.seasonId.slice(0, 4), 10);
+  }
+  const nextStart = maxStartYear + 1;
+  const nextEnd = nextStart + 1;
+  const endShort = String(nextEnd).slice(-2);
+  return {
+    seasonId: `${nextStart}-${endShort}`,
+    label: `${nextStart}/${endShort}`,
+    startDate: `${nextStart}-08-01`,
+    endDate: `${nextEnd}-06-30`,
+    archived: false
+  };
+}
+
+/**
+ * Resolves which seasonId a match belongs to:
+ * 1. Explicit `match.seasonId`
+ * 2. Matching season whose [startDate, endDate] range covers `match.date`
+ * 3. Inferred football season from `match.date` if present in `seasons`
+ * 4. Club's `activeSeasonId`
+ */
+export function resolveMatchSeasonId(match, seasons = [], activeSeasonId = '') {
+  if (match && typeof match.seasonId === 'string' && match.seasonId.trim()) {
+    return normalizeSeasonId(match.seasonId);
+  }
+  const dateStr = match?.date && /^\d{4}-\d{2}-\d{2}/.test(match.date) ? match.date.slice(0, 10) : '';
+  if (dateStr && Array.isArray(seasons)) {
+    const inRange = seasons.find(
+      s => s && s.startDate && s.endDate && dateStr >= s.startDate && dateStr <= s.endDate
+    );
+    if (inRange) return inRange.seasonId;
+
+    const inferred = inferSeasonFromDate(dateStr);
+    const matchingInferred = seasons.find(s => s && s.seasonId === inferred.seasonId);
+    if (matchingInferred) return matchingInferred.seasonId;
+  }
+  return activeSeasonId || inferSeasonFromDate(dateStr).seasonId;
+}
+
+/**
+ * Returns the normalized list of club seasons (sorted newest-first) and the activeSeasonId.
+ * Gracefully handles clubs created prior to Milestone 18 that do not yet have `club.seasons`.
+ */
+export function getNormalizedClubSeasons(club = null, allMatches = {}, referenceDateStr = '') {
+  const defaultSeason = inferSeasonFromDate(referenceDateStr);
+  const byId = new Map();
+
+  const rawSeasons = Array.isArray(club?.seasons) ? club.seasons : [];
+  rawSeasons.forEach(s => {
+    if (!s) return;
+    const id = normalizeSeasonId(s.seasonId || s.label);
+    if (!id) return;
+    byId.set(id, {
+      seasonId: id,
+      label: (s.label || id).trim(),
+      startDate: s.startDate || '',
+      endDate: s.endDate || '',
+      archived: Boolean(s.archived),
+      createdAt: s.createdAt || ''
+    });
+  });
+
+  // Ensure any explicitly tagged match season appears in the selector
+  Object.values(allMatches || {}).forEach(m => {
+    if (m && m.seasonId) {
+      const id = normalizeSeasonId(m.seasonId);
+      if (id && !byId.has(id)) {
+        const inferred = inferSeasonFromDate(m.date || referenceDateStr);
+        byId.set(id, {
+          seasonId: id,
+          label: id.includes('-') && /^\d{4}-\d{2}$/.test(id) ? id.replace('-', '/') : id,
+          startDate: inferred.seasonId === id ? inferred.startDate : '',
+          endDate: inferred.seasonId === id ? inferred.endDate : '',
+          archived: false
+        });
+      }
+    }
+  });
+
+  if (byId.size === 0) {
+    byId.set(defaultSeason.seasonId, defaultSeason);
+  }
+
+  const seasons = Array.from(byId.values()).sort((a, b) => {
+    const keyA = a.startDate || a.seasonId || a.label;
+    const keyB = b.startDate || b.seasonId || b.label;
+    return keyB.localeCompare(keyA);
+  });
+
+  let activeSeasonId = club?.activeSeasonId ? normalizeSeasonId(club.activeSeasonId) : '';
+  if (!activeSeasonId || !byId.has(activeSeasonId)) {
+    const firstOpen = seasons.find(s => !s.archived);
+    activeSeasonId = (firstOpen || seasons[0]).seasonId;
+  }
+
+  return { seasons, activeSeasonId };
+}
+
+/**
+ * Parses a score input into a non-negative integer or null when blank.
+ */
+export function normalizeScoreValue(val) {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return Math.floor(num);
+}
+
+/**
+ * Counts GOAL events logged across all periods for a given match.
+ */
+export function countLoggedTeamGoals(matchId, lineupsByMatch = {}) {
+  const byQ = lineupsByMatch[matchId];
+  if (!byQ) return 0;
+  let count = 0;
+  Object.values(byQ).forEach(qDoc => {
+    (qDoc?.events || []).forEach(ev => {
+      if (ev && ev.type === 'GOAL') count++;
+    });
+  });
+  return count;
+}
+
+/**
+ * Returns 'W', 'D', 'L', or null when a match does not yet have a full scoreline.
+ */
+export function computeFixtureOutcome(match) {
+  if (!match) return null;
+  if (match.fixtureStatus === 'postponed' || match.fixtureStatus === 'cancelled') return null;
+  const teamScore = normalizeScoreValue(match.teamScore);
+  const oppScore = normalizeScoreValue(match.oppScore);
+  if (teamScore === null || oppScore === null) return null;
+  if (teamScore > oppScore) return 'W';
+  if (teamScore < oppScore) return 'L';
+  return 'D';
+}
+
+/**
+ * Resolves normalized fixture status ('scheduled' | 'completed' | 'postponed' | 'cancelled').
+ */
+export function resolveFixtureStatus(match) {
+  if (!match) return 'scheduled';
+  if (match.fixtureStatus === 'postponed' || match.fixtureStatus === 'cancelled') {
+    return match.fixtureStatus;
+  }
+  const hasScore =
+    normalizeScoreValue(match.teamScore) !== null &&
+    normalizeScoreValue(match.oppScore) !== null;
+  if (hasScore || match.fixtureStatus === 'completed') {
+    return 'completed';
+  }
+  return 'scheduled';
+}
+
+/**
+ * Filters, enriches, and sorts fixtures into `upcoming`, `results`, and `all`.
+ */
+export function classifyAndSortFixtures({
+  matches = {},
+  lineupsByMatch = {},
+  teamId = 'ALL',
+  accessibleTeamIds = null,
+  seasonId = 'ALL',
+  seasons = [],
+  activeSeasonId = '',
+  todayStr = new Date().toISOString().slice(0, 10)
+} = {}) {
+  const allowedSet = Array.isArray(accessibleTeamIds) ? new Set(accessibleTeamIds) : null;
+  const normalizedTargetSeason =
+    seasonId && seasonId !== 'ALL' ? normalizeSeasonId(seasonId) : 'ALL';
+
+  const enriched = Object.values(matches || {})
+    .filter(m => {
+      if (!m || !m.date) return false;
+      if (teamId && teamId !== 'ALL') {
+        if (m.teamId !== teamId) return false;
+      } else if (allowedSet && !allowedSet.has(m.teamId)) {
+        return false;
+      }
+      const mSeason = resolveMatchSeasonId(m, seasons, activeSeasonId);
+      if (normalizedTargetSeason !== 'ALL' && mSeason !== normalizedTargetSeason) {
+        return false;
+      }
+      return true;
+    })
+    .map(m => {
+      const resolvedSeasonId = resolveMatchSeasonId(m, seasons, activeSeasonId);
+      const status = resolveFixtureStatus(m);
+      const teamScore = normalizeScoreValue(m.teamScore);
+      const oppScore = normalizeScoreValue(m.oppScore);
+      const outcome = computeFixtureOutcome({ ...m, teamScore, oppScore, fixtureStatus: status });
+      const loggedGoals = countLoggedTeamGoals(m.matchId, lineupsByMatch);
+      const hasLineups = Boolean(
+        lineupsByMatch[m.matchId] &&
+          Object.values(lineupsByMatch[m.matchId]).some(
+            q => q && Object.keys(q.lineup || {}).length > 0
+          )
+      );
+      const venueType = VENUE_TYPES.includes(m.venueType) ? m.venueType : 'HOME';
+      const isUpcoming = status !== 'completed' && status !== 'cancelled' && m.date >= todayStr;
+
+      return {
+        ...m,
+        venueType,
+        competition: m.competition || 'League',
+        kickoffTime: m.kickoffTime || '',
+        venue: m.venue || '',
+        teamScore,
+        oppScore,
+        resolvedSeasonId,
+        status,
+        outcome,
+        loggedGoals,
+        hasLineups,
+        isUpcoming
+      };
+    });
+
+  const upcoming = enriched
+    .filter(f => f.isUpcoming)
+    .sort((a, b) => {
+      const dateCmp = (a.date || '').localeCompare(b.date || '');
+      if (dateCmp !== 0) return dateCmp;
+      return (a.kickoffTime || '99:99').localeCompare(b.kickoffTime || '99:99');
+    });
+
+  const results = enriched
+    .filter(f => !f.isUpcoming)
+    .sort((a, b) => {
+      const dateCmp = (b.date || '').localeCompare(a.date || '');
+      if (dateCmp !== 0) return dateCmp;
+      return (b.kickoffTime || '00:00').localeCompare(a.kickoffTime || '00:00');
+    });
+
+  return {
+    upcoming,
+    results,
+    all: [...upcoming, ...results]
+  };
+}
+
+/**
+ * Computes season W-D-L and goal summary metrics from an array of enriched fixtures.
+ */
+export function computeSeasonSummary(fixtures = []) {
+  const summary = {
+    totalFixtures: 0,
+    upcomingCount: 0,
+    played: 0,
+    scoredMatches: 0,
+    wins: 0,
+    draws: 0,
+    losses: 0,
+    goalsFor: 0,
+    goalsAgainst: 0,
+    goalDiff: 0,
+    points: 0
+  };
+
+  (fixtures || []).forEach(f => {
+    if (!f) return;
+    summary.totalFixtures++;
+    if (f.isUpcoming) {
+      summary.upcomingCount++;
+      return;
+    }
+    if (f.status === 'cancelled' || f.status === 'postponed') return;
+
+    const hasScore = f.teamScore !== null && f.teamScore !== undefined && f.oppScore !== null && f.oppScore !== undefined;
+    if (hasScore || f.status === 'completed' || f.hasLineups) {
+      summary.played++;
+    }
+    if (hasScore) {
+      summary.scoredMatches++;
+      summary.goalsFor += f.teamScore;
+      summary.goalsAgainst += f.oppScore;
+      if (f.teamScore > f.oppScore) {
+        summary.wins++;
+        summary.points += 3;
+      } else if (f.teamScore < f.oppScore) {
+        summary.losses++;
+      } else {
+        summary.draws++;
+        summary.points += 1;
+      }
+    }
+  });
+
+  summary.goalDiff = summary.goalsFor - summary.goalsAgainst;
+  return summary;
+}
+
+/**
+ * Formats a short readable date label (e.g. "Sat 12 Dec") safely in UTC to avoid TZ drift.
+ */
+export function formatFixtureDateShort(dateStr = '') {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return dateStr || 'TBC';
+  const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${days[dt.getUTCDay()]} ${d} ${months[dt.getUTCMonth()]}`;
+}
+
+/**
+ * Builds a clean WhatsApp-ready fixture schedule message.
+ */
+export function formatFixtureWhatsAppText({
+  clubName = 'Club',
+  teamName = 'All Teams',
+  seasonLabel = '',
+  fixtures = [],
+  allClubTeams = []
+} = {}) {
+  const header = `📅 *${clubName} — ${teamName} Fixtures${seasonLabel ? ` (${seasonLabel})` : ''}*`;
+  if (!fixtures || fixtures.length === 0) {
+    return `${header}\n\nNo upcoming fixtures scheduled yet.`;
+  }
+  const lines = fixtures.map(f => {
+    const dateLabel = formatFixtureDateShort(f.date);
+    const ko = f.kickoffTime ? ` @ ${f.kickoffTime}` : '';
+    const venueIcon = f.venueType === 'AWAY' ? '✈️ Away' : f.venueType === 'NEUTRAL' ? '⚖️ Neutral' : '🏠 Home';
+    const opp = f.opposition ? `vs *${f.opposition}*` : 'vs *TBC*';
+    const teamTag =
+      teamName === 'All Teams'
+        ? `[${allClubTeams.find(t => t.teamId === f.teamId)?.name || f.teamId}] `
+        : '';
+    const venueLoc = f.venue ? ` — 📍 ${f.venue}` : '';
+    const comp = f.competition ? ` (${f.competition})` : '';
+    const postponed = f.status === 'postponed' ? ' ⚠️ POSTPONED' : '';
+    return `• ${dateLabel}${ko} • ${teamTag}${venueIcon} ${opp}${comp}${venueLoc}${postponed}`;
+  });
+  return `${header}\n\n${lines.join('\n')}`;
+}

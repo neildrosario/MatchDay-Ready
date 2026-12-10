@@ -156,7 +156,7 @@
       ℹ️ You have no teams assigned yet. Select a team below to request access from your Club Admin or Age-Group Lead.
     </div>
 
-    <!-- COLLAPSIBLE MATCH DETAILS (Date, Opposition & Saved Matches) -->
+    <!-- COLLAPSIBLE MATCH DETAILS (Date, Opposition, Venue, Kick-Off, Scoreline & Saved Matches) -->
     <details id="matchDetailsAccordion" class="bg-slate-800/90 rounded-lg px-2.5 py-2 border border-slate-700 mb-2 text-xs group">
       <summary class="cursor-pointer list-none flex items-center justify-between gap-2 select-none">
         <div class="flex items-center gap-1.5 min-w-0">
@@ -167,19 +167,65 @@
         <span class="text-[10px] font-semibold text-slate-400 shrink-0 hidden group-open:inline">Hide ▴</span>
       </summary>
       <div class="mt-2.5 pt-2.5 border-t border-slate-700/70 space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-bold text-slate-400">Match Date:</span>
-          <input type="date" id="matchDate" class="bg-slate-900 text-white px-2.5 py-1 rounded border border-slate-600 text-xs font-semibold flex-1" onchange="onDateInputChange(this.value)">
+        <div class="grid grid-cols-2 gap-1.5">
+          <div>
+            <label for="matchDate" class="block text-[10px] font-bold text-slate-400 mb-0.5">Match Date</label>
+            <input type="date" id="matchDate" class="w-full bg-slate-900 text-white px-2 py-1 rounded border border-slate-600 text-xs font-semibold" onchange="onDateInputChange(this.value)">
+          </div>
+          <div>
+            <label for="matchKickoffInput" class="block text-[10px] font-bold text-slate-400 mb-0.5">Kick-Off Time</label>
+            <input type="time" id="matchKickoffInput" class="w-full bg-slate-900 text-white px-2 py-1 rounded border border-slate-600 text-xs font-semibold" onchange="onFixtureFieldChange('kickoffTime', this.value)">
+          </div>
         </div>
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-bold text-slate-400">Opposition:</span>
-          <input type="text" id="oppositionInput" placeholder="e.g. Kill Celtic / Maynooth" class="bg-slate-900 text-white px-2.5 py-1 rounded border border-slate-600 text-xs font-semibold flex-1" oninput="onOppositionInputChange(this.value)">
+        <div class="grid grid-cols-3 gap-1.5">
+          <div>
+            <label for="matchVenueTypeSelect" class="block text-[10px] font-bold text-slate-400 mb-0.5">Home / Away</label>
+            <select id="matchVenueTypeSelect" onchange="onFixtureFieldChange('venueType', this.value)" class="w-full bg-slate-900 text-white px-2 py-1 rounded border border-slate-600 text-xs font-semibold">
+              <option value="HOME">🏠 Home</option>
+              <option value="AWAY">✈️ Away</option>
+              <option value="NEUTRAL">⚖️ Neutral</option>
+            </select>
+          </div>
+          <div class="col-span-2">
+            <label for="oppositionInput" class="block text-[10px] font-bold text-slate-400 mb-0.5">Opposition</label>
+            <input type="text" id="oppositionInput" placeholder="e.g. Kill Celtic / Maynooth" class="w-full bg-slate-900 text-white px-2 py-1 rounded border border-slate-600 text-xs font-semibold" oninput="onOppositionInputChange(this.value)">
+          </div>
         </div>
-        <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-700/60">
-          <span class="text-xs font-bold text-slate-400">Saved Matches:</span>
-          <select id="matchHistorySelect" onchange="onDateInputChange(this.value)" class="bg-slate-900 text-xs px-2 py-1 rounded border border-slate-600 text-white flex-1 font-semibold">
+        <div class="grid grid-cols-3 gap-1.5">
+          <div class="col-span-2">
+            <label for="matchVenueInput" class="block text-[10px] font-bold text-slate-400 mb-0.5">Venue / Pitch</label>
+            <input type="text" id="matchVenueInput" placeholder="e.g. Straffan Pitch 1" class="w-full bg-slate-900 text-white px-2 py-1 rounded border border-slate-600 text-xs font-semibold" onchange="onFixtureFieldChange('venue', this.value)">
+          </div>
+          <div>
+            <label for="matchCompetitionSelect" class="block text-[10px] font-bold text-slate-400 mb-0.5">Competition</label>
+            <select id="matchCompetitionSelect" onchange="onFixtureFieldChange('competition', this.value)" class="w-full bg-slate-900 text-white px-2 py-1 rounded border border-slate-600 text-xs font-semibold">
+              <option value="League">League</option>
+              <option value="Cup">Cup</option>
+              <option value="Friendly">Friendly</option>
+              <option value="Blitz">Blitz</option>
+              <option value="Tournament">Tournament</option>
+            </select>
+          </div>
+        </div>
+        <!-- Inline Scoreline Entry -->
+        <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-700/60">
+          <span class="text-[11px] font-bold text-slate-300 shrink-0">Scoreline:</span>
+          <div class="flex items-center gap-1.5 flex-1">
+            <input type="number" id="matchTeamScoreInput" min="0" max="99" placeholder="Us" aria-label="Our Score" class="w-14 bg-slate-900 text-emerald-300 text-center font-extrabold px-1.5 py-1 rounded border border-slate-600 text-xs" onchange="onMatchScoreChange()">
+            <span class="text-slate-400 font-bold">–</span>
+            <input type="number" id="matchOppScoreInput" min="0" max="99" placeholder="Opp" aria-label="Opposition Score" class="w-14 bg-slate-900 text-white text-center font-extrabold px-1.5 py-1 rounded border border-slate-600 text-xs" onchange="onMatchScoreChange()">
+            <button type="button" id="matchSyncGoalsBtn" onclick="syncLoggedGoalsToCurrentMatch()" class="hidden bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 px-2 py-1 rounded font-bold text-[10px] whitespace-nowrap" title="Fill our score from logged Goal events">
+              ⚡ Use 0⚽
+            </button>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-700/60">
+          <select id="matchHistorySelect" onchange="onDateInputChange(this.value)" class="bg-slate-900 text-xs px-2 py-1 rounded border border-slate-600 text-white flex-1 font-semibold min-w-0">
             <option value="">-- Jump to Saved Match --</option>
           </select>
+          <button type="button" onclick="switchView('fixtures')" class="bg-indigo-600/80 hover:bg-indigo-500 text-white font-bold text-[11px] px-2.5 py-1 rounded shrink-0">
+            📅 Calendar
+          </button>
         </div>
       </div>
     </details>
@@ -351,6 +397,47 @@
       </div>
     </div>
 
+    <!-- VIEW 2: SEASON & FIXTURE CALENDAR (Milestone 18) -->
+    <div id="view-fixtures" class="hidden pb-12 space-y-3">
+      <!-- Season Bar & Team Scope -->
+      <div class="bg-slate-800 p-3 rounded-lg border border-slate-700 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h3 class="text-sm font-bold text-emerald-400">📅 Season &amp; Fixture Calendar</h3>
+            <p class="text-[11px] text-slate-400">Upcoming matches, venues, kick-offs &amp; season results</p>
+          </div>
+          <span id="fixturesSeasonArchivedBadge" class="hidden text-[9px] font-extrabold px-2 py-0.5 rounded bg-slate-700 text-slate-300 border border-slate-600 shrink-0">📦 ARCHIVED</span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <select id="fixturesSeasonSelect" onchange="onSeasonSelectChange(this.value)" aria-label="Select Season" class="flex-1 bg-slate-900 text-emerald-300 font-bold px-2.5 py-1.5 rounded border border-emerald-500/40 text-xs">
+            <option value="">🗓️ Active Season</option>
+          </select>
+          <button type="button" onclick="copyFixturesWhatsApp()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-2.5 py-1.5 rounded font-bold text-xs shrink-0" title="Copy upcoming fixtures for WhatsApp">
+            📋 Share
+          </button>
+        </div>
+
+        <div id="fixturesScopeToggleWrap" class="bg-slate-900 p-1 rounded-lg border border-slate-700 flex gap-1">
+          <button type="button" id="fixturesScopeTeamBtn" onclick="setFixtureTeamScope('team')" class="flex-1 py-1 px-2 rounded font-bold text-[11px] bg-emerald-600 text-white shadow">🛡️ This Team</button>
+          <button type="button" id="fixturesScopeAllBtn" onclick="setFixtureTeamScope('all')" class="flex-1 py-1 px-2 rounded font-semibold text-[11px] text-slate-400 hover:text-slate-200">🏟️ All Teams</button>
+        </div>
+
+        <button type="button" id="fixturesAddBtn" onclick="openFixtureModal()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg font-bold text-xs shadow flex items-center justify-center gap-1.5">
+          ➕ Schedule Fixture / Log Result
+        </button>
+      </div>
+
+      <!-- 4-Card Season Record Summary -->
+      <div id="fixturesSummaryGrid" class="grid grid-cols-4 gap-1.5"></div>
+
+      <!-- All / Upcoming / Results Filter Pills -->
+      <div id="fixturesFilterBar" class="flex gap-1.5"></div>
+
+      <!-- Grouped Fixture Cards -->
+      <div id="fixturesListContainer" class="space-y-3"></div>
+    </div>
+
     <!-- VIEW 3: AGE-GROUP MATCHDAY SQUAD SPLITTER (Milestone 8: 25 Kids -> 3 Teams) -->
     <div id="view-splitter" class="hidden pb-12 space-y-3">
       <div id="splitterPermissionBanner" class="hidden bg-slate-800 border border-slate-600 rounded-lg p-2.5 text-[11px] text-slate-300"></div>
@@ -459,13 +546,16 @@
       </details>
 
       <!-- Filter Tabs -->
-      <div class="flex justify-between items-center mb-2">
+      <div class="flex justify-between items-center mb-2 gap-2">
         <h3 class="font-bold text-xs text-slate-300">Game Time & Position Breakdown (50/50 Split)</h3>
-        <select id="statsScope" onchange="renderStats()" class="bg-slate-800 text-xs px-2 py-1 rounded border border-slate-600">
+        <select id="statsScope" onchange="renderStats()" class="bg-slate-800 text-xs px-2 py-1 rounded border border-slate-600 max-w-[185px]">
           <option value="match">Selected Match Date</option>
           <option value="season">All Season (Team Matches)</option>
         </select>
       </div>
+
+      <!-- Season Record Banner (shown when viewing a Season scope) -->
+      <div id="statsSeasonSummaryBar" class="hidden bg-slate-800/90 border border-emerald-500/35 rounded-lg px-2.5 py-1.5 mb-2"></div>
 
       <div class="overflow-x-auto bg-slate-800 rounded-lg border border-slate-700 mb-10">
         <table class="w-full text-left text-xs">
@@ -566,6 +656,10 @@
         <span class="text-base leading-none">🏟️</span>
         <span>Pitch</span>
       </button>
+      <button onclick="switchView('fixtures')" id="nav-fixtures" class="flex-1 py-1.5 px-1 rounded-lg flex flex-col items-center justify-center gap-0.5 font-semibold text-[11px] text-slate-400 hover:text-slate-200 border border-transparent transition">
+        <span class="text-base leading-none">📅</span>
+        <span>Fixtures</span>
+      </button>
       <button onclick="switchView('splitter')" id="nav-splitter" class="flex-1 py-1.5 px-1 rounded-lg flex flex-col items-center justify-center gap-0.5 font-semibold text-[11px] text-slate-400 hover:text-slate-200 border border-transparent transition">
         <span class="text-base leading-none">📋</span>
         <span>Splitter</span>
@@ -612,6 +706,104 @@
       <button type="button" id="neoFabToggle" class="neo-fab-toggle" aria-expanded="false" aria-controls="neoFabActions" aria-label="Quick match actions">
         <span class="neo-fab-plus" aria-hidden="true"></span>
       </button>
+    </div>
+  </div>
+
+  <!-- FIXTURE & SCORELINE MODAL (Milestone 18) -->
+  <div id="fixtureModal" class="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4 hidden overflow-y-auto">
+    <div class="bg-slate-800 border border-slate-700 w-full max-w-sm rounded-xl p-4 text-white shadow-2xl my-auto">
+      <div class="flex justify-between items-center mb-3">
+        <h3 id="fixtureModalTitle" class="font-bold text-emerald-400 text-sm">📅 Schedule New Fixture</h3>
+        <button type="button" onclick="closeFixtureModal()" class="text-slate-400 hover:text-white font-bold px-1">✕</button>
+      </div>
+
+      <form onsubmit="handleSaveFixtureSubmit(event)" class="space-y-2.5 text-xs">
+        <div>
+          <label for="fixtureTeamSelect" class="block text-slate-400 mb-1 font-semibold">Team</label>
+          <select id="fixtureTeamSelect" class="w-full bg-slate-900 p-2 rounded border border-slate-600 text-white font-bold"></select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="fixtureDateInput" class="block text-slate-400 mb-1 font-semibold">Match Date</label>
+            <input type="date" id="fixtureDateInput" required class="w-full bg-slate-900 p-2 rounded border border-slate-600 text-white font-semibold">
+          </div>
+          <div>
+            <label for="fixtureTimeInput" class="block text-slate-400 mb-1 font-semibold">Kick-Off Time</label>
+            <input type="time" id="fixtureTimeInput" class="w-full bg-slate-900 p-2 rounded border border-slate-600 text-white font-semibold">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-slate-400 mb-1 font-semibold">Home / Away / Neutral</label>
+          <input type="hidden" id="fixtureVenueTypeInput" value="HOME">
+          <div class="flex gap-1.5">
+            <button type="button" id="fixtureVenueBtn-HOME" onclick="setFixtureVenueTypeUI('HOME')" class="flex-1 py-1.5 px-2 rounded font-bold text-[11px] bg-emerald-600 text-white shadow">🏠 Home</button>
+            <button type="button" id="fixtureVenueBtn-AWAY" onclick="setFixtureVenueTypeUI('AWAY')" class="flex-1 py-1.5 px-2 rounded font-semibold text-[11px] bg-slate-900 text-slate-400 border border-slate-700">✈️ Away</button>
+            <button type="button" id="fixtureVenueBtn-NEUTRAL" onclick="setFixtureVenueTypeUI('NEUTRAL')" class="flex-1 py-1.5 px-2 rounded font-semibold text-[11px] bg-slate-900 text-slate-400 border border-slate-700">⚖️ Neutral</button>
+          </div>
+        </div>
+
+        <div>
+          <label for="fixtureOppositionInput" class="block text-slate-400 mb-1 font-semibold">Opposition</label>
+          <input type="text" id="fixtureOppositionInput" placeholder="e.g. Kill Celtic / Maynooth Town" class="w-full bg-slate-900 p-2 rounded border border-slate-600 text-white font-semibold">
+        </div>
+
+        <div>
+          <label for="fixtureVenueInput" class="block text-slate-400 mb-1">Venue / Pitch Location (Optional)</label>
+          <input type="text" id="fixtureVenueInput" placeholder="e.g. Straffan Main Pitch 1" class="w-full bg-slate-900 p-2 rounded border border-slate-700 text-white">
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="fixtureCompetitionSelect" class="block text-slate-400 mb-1">Competition</label>
+            <select id="fixtureCompetitionSelect" class="w-full bg-slate-900 p-2 rounded border border-slate-700 text-white font-semibold"></select>
+          </div>
+          <div>
+            <label for="fixtureSeasonSelect" class="block text-slate-400 mb-1">Season</label>
+            <select id="fixtureSeasonSelect" class="w-full bg-slate-900 p-2 rounded border border-slate-700 text-white font-semibold"></select>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-700/80 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-slate-200">Status &amp; Final Scoreline</span>
+            <button type="button" id="fixtureSyncGoalsBtn" onclick="syncLoggedGoalsToFixtureForm()" class="hidden text-[10px] bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded font-bold">
+              ⚡ Sync Logged Goals
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label for="fixtureStatusSelect" class="block text-[10px] text-slate-400 mb-0.5">Status</label>
+              <select id="fixtureStatusSelect" class="w-full bg-slate-900 p-1.5 rounded border border-slate-700 text-white text-[11px] font-semibold">
+                <option value="scheduled">Scheduled</option>
+                <option value="completed">Completed</option>
+                <option value="postponed">Postponed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+            <div>
+              <label for="fixtureTeamScoreInput" class="block text-[10px] text-emerald-400 mb-0.5 font-bold">Our Score</label>
+              <input type="number" id="fixtureTeamScoreInput" min="0" max="99" placeholder="—" class="w-full bg-slate-900 p-1.5 rounded border border-slate-600 text-emerald-300 text-center font-extrabold">
+            </div>
+            <div>
+              <label for="fixtureOppScoreInput" class="block text-[10px] text-slate-400 mb-0.5 font-bold">Opposition</label>
+              <input type="number" id="fixtureOppScoreInput" min="0" max="99" placeholder="—" class="w-full bg-slate-900 p-1.5 rounded border border-slate-600 text-white text-center font-extrabold">
+            </div>
+          </div>
+
+          <div>
+            <label for="fixtureScoreNotesInput" class="block text-[10px] text-slate-400 mb-0.5">Match / Result Summary Note (Optional)</label>
+            <input type="text" id="fixtureScoreNotesInput" placeholder="e.g. Great comeback in Q4, strong pressing" class="w-full bg-slate-900 p-1.5 rounded border border-slate-700 text-white text-[11px]">
+          </div>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button type="button" onclick="closeFixtureModal()" class="flex-1 bg-slate-700 hover:bg-slate-600 py-2 rounded-lg font-bold">Cancel</button>
+          <button type="submit" id="fixtureSaveBtn" class="flex-1 bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg font-bold shadow">📅 Save Fixture</button>
+        </div>
+      </form>
     </div>
   </div>
 

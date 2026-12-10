@@ -23,7 +23,13 @@ import {
   rejectJoinRequest,
   approveTeamAccessRequest,
   rejectTeamAccessRequest,
-  promoteAgeGroupForNewSeason
+  promoteAgeGroupForNewSeason,
+  getClubSeasonsState,
+  resolveMatchSeasonId,
+  suggestNextSeason,
+  createClubSeason,
+  setClubActiveSeason,
+  toggleClubSeasonArchived
 } from './db.js';
 import {
   isClubAdmin,
@@ -1206,6 +1212,64 @@ function renderTeamsSection(container, { teams, players, users, ageGroups }) {
 }
 
 function renderSeasonSection(container, { teams, players, ageGroups }) {
+  const { seasons, activeSeasonId } = getClubSeasonsState();
+  const nextSuggested = suggestNextSeason(seasons);
+  const allMatchesList = Object.values(appState.allMatches || {});
+
+  const seasonCountMap = {};
+  allMatchesList.forEach(m => {
+    const sid = resolveMatchSeasonId(m, seasons, activeSeasonId);
+    seasonCountMap[sid] = (seasonCountMap[sid] || 0) + 1;
+  });
+
+  const seasonsListHtml = seasons
+    .map(s => {
+      const isActive = s.seasonId === activeSeasonId;
+      const mCount = seasonCountMap[s.seasonId] || 0;
+      const dateRange =
+        s.startDate && s.endDate ? `${s.startDate} → ${s.endDate}` : 'Flexible dates';
+      const statusBadge = isActive
+        ? `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">ACTIVE</span>`
+        : s.archived
+        ? `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 border border-slate-600">📦 ARCHIVED</span>`
+        : `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40">OPEN</span>`;
+
+      return `
+        <div class="bg-slate-900/80 border ${
+          isActive ? 'border-emerald-500/60' : 'border-slate-700'
+        } rounded-lg p-2.5 space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-bold text-white text-xs">🗓️ ${escapeHtml(s.label)}</span>
+                ${statusBadge}
+              </div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(dateRange)} • <strong>${mCount}</strong> fixture(s)</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              ${
+                !isActive
+                  ? `<button type="button" data-season-activate="${escapeHtml(
+                      s.seasonId
+                    )}" class="adm-season-activate-btn bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] px-2 py-1 rounded">Set Active</button>`
+                  : ''
+              }
+              ${
+                !isActive
+                  ? `<button type="button" data-season-archive="${escapeHtml(
+                      s.seasonId
+                    )}" data-season-next-arch="${s.archived ? 'false' : 'true'}" class="adm-season-archive-btn bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold text-[10px] px-2 py-1 rounded">${
+                      s.archived ? 'Unarchive' : 'Archive'
+                    }</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
   const sharedPlayers = players.filter(p => (p.allowedTeamIds || []).length > 1);
 
   const sharedListHtml =
@@ -1237,6 +1301,41 @@ function renderSeasonSection(container, { teams, players, ageGroups }) {
   const firstAg = ageGroups[0] || 'U10';
 
   container.innerHTML = `
+    <!-- Club Seasons & Archiving (Milestone 18) -->
+    <div class="bg-slate-800 border border-slate-700 rounded-lg p-3 space-y-3 text-xs">
+      <div>
+        <h4 class="font-bold text-emerald-400">🗓️ Club Seasons &amp; Archiving</h4>
+        <p class="text-[10px] text-slate-400 mt-0.5">Manage active and archived seasons (e.g. 2026/27 vs 2027/28). Archived seasons stay viewable in Fixtures &amp; Stats without affecting current Auto-Fair fairness rotation.</p>
+      </div>
+
+      <div class="space-y-1.5">${seasonsListHtml}</div>
+
+      <div class="pt-2.5 border-t border-slate-700/80 space-y-2">
+        <div class="font-bold text-slate-200 text-[11px]">+ Start New Season</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-0.5">Season Name</label>
+            <input id="admNewSeasonLabel" type="text" value="${escapeHtml(nextSuggested.label)}" placeholder="2027/28" class="w-full bg-slate-900 px-2 py-1.5 rounded border border-slate-600 text-white font-bold text-xs">
+          </div>
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-0.5">Start Date</label>
+            <input id="admNewSeasonStart" type="date" value="${escapeHtml(nextSuggested.startDate)}" class="w-full bg-slate-900 px-1.5 py-1.5 rounded border border-slate-600 text-white text-[11px]">
+          </div>
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-0.5">End Date</label>
+            <input id="admNewSeasonEnd" type="date" value="${escapeHtml(nextSuggested.endDate)}" class="w-full bg-slate-900 px-1.5 py-1.5 rounded border border-slate-600 text-white text-[11px]">
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+          <input id="admNewSeasonSetActive" type="checkbox" checked class="rounded bg-slate-900 border-slate-600 text-emerald-500">
+          <span>Set as Active Club Season immediately</span>
+        </label>
+        <button id="admCreateSeasonBtn" type="button" class="w-full bg-emerald-600 hover:bg-emerald-500 py-1.5 rounded font-bold text-xs shadow">
+          🗓️ Create Season
+        </button>
+      </div>
+    </div>
+
     <!-- End-of-Season Age Group Promotion -->
     <div class="bg-slate-800 border border-slate-700 rounded-lg p-3 space-y-2.5 text-xs">
       <div>
@@ -1272,6 +1371,45 @@ function renderSeasonSection(container, { teams, players, ageGroups }) {
       <div class="space-y-1 max-h-60 overflow-y-auto">${sharedListHtml}</div>
     </div>
   `;
+
+  container.querySelector('#admCreateSeasonBtn')?.addEventListener('click', async () => {
+    const label = container.querySelector('#admNewSeasonLabel')?.value.trim();
+    const startDate = container.querySelector('#admNewSeasonStart')?.value || '';
+    const endDate = container.querySelector('#admNewSeasonEnd')?.value || '';
+    const setAsActive = Boolean(container.querySelector('#admNewSeasonSetActive')?.checked);
+    try {
+      const created = await createClubSeason({ label, startDate, endDate, setAsActive });
+      alert(`🗓️ Created season "${created.label}"${setAsActive ? ' and set it as Active!' : '!'}`);
+      renderAdminDashboard();
+    } catch (err) {
+      alert(err.message || 'Could not create season.');
+    }
+  });
+
+  container.querySelectorAll('.adm-season-activate-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const sid = btn.getAttribute('data-season-activate');
+      try {
+        await setClubActiveSeason(sid);
+        renderAdminDashboard();
+      } catch (err) {
+        alert(err.message || 'Could not activate season.');
+      }
+    });
+  });
+
+  container.querySelectorAll('.adm-season-archive-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const sid = btn.getAttribute('data-season-archive');
+      const nextArch = btn.getAttribute('data-season-next-arch') === 'true';
+      try {
+        await toggleClubSeasonArchived(sid, nextArch);
+        renderAdminDashboard();
+      } catch (err) {
+        alert(err.message || 'Could not update season archive status.');
+      }
+    });
+  });
 
   const fromSel = container.querySelector('#admPromoteFrom');
   const toInput = container.querySelector('#admPromoteTo');

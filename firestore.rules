@@ -576,7 +576,8 @@ service cloud.firestore {
       allow create: if canEditTeam(request.resource.data.clubId, request.resource.data.teamId);
       allow update: if canEditTeam(request.resource.data.clubId, request.resource.data.teamId)
         && (!('clubId' in resource.data) || resource.data.clubId == request.resource.data.clubId);
-      allow delete: if isClubAdmin(resource.data.clubId);
+      allow delete: if isClubAdmin(resource.data.clubId)
+        || canEditTeam(resource.data.clubId, resource.data.teamId);
     }
 
     // --- LINEUPS ---
@@ -588,7 +589,8 @@ service cloud.firestore {
       allow create: if canEditTeam(request.resource.data.clubId, request.resource.data.teamId);
       allow update: if canEditTeam(request.resource.data.clubId, request.resource.data.teamId)
         && (!('clubId' in resource.data) || resource.data.clubId == request.resource.data.clubId);
-      allow delete: if isClubAdmin(resource.data.clubId);
+      allow delete: if isClubAdmin(resource.data.clubId)
+        || canEditTeam(resource.data.clubId, resource.data.teamId);
     }
   }
 }
