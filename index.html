@@ -30,6 +30,9 @@
 </head>
 <body class="bg-slate-900 text-white min-h-screen pb-24 font-sans">
 
+  <!-- STANDALONE PARENT RSVP CHECK-IN SCREEN (?rsvp=<token> — No Login Required) -->
+  <div id="parentRsvpScreen" class="hidden min-h-screen"></div>
+
   <!-- Top Bar (Compact 2-Row Header so Pitch sits high on mobile) -->
   <header class="bg-slate-800 px-3 py-2 border-b border-slate-700 sticky top-0 z-20 shadow-md space-y-1.5">
     <!-- Row 1: App Branding (Top-Left) & Uploaded Club Crest (Top-Right) -->
@@ -344,6 +347,8 @@
             <div id="unavailableCheckboxes" class="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-700/60"></div>
           </details>
         </div>
+
+        <div id="pitchRsvpBar" class="border-t border-slate-700 pt-2.5"></div>
       </div>
 
       <!-- Mid-Quarter Events Log -->
@@ -464,6 +469,9 @@
           <input type="text" id="splitterNewTeamInput" placeholder="Need another team? e.g. U10 Blue" class="flex-1 bg-slate-900 px-2.5 py-1 rounded border border-slate-700 text-xs text-white">
           <button onclick="handleQuickAddAgeGroupTeam()" class="bg-sky-600 hover:bg-sky-500 px-3 py-1 rounded font-bold text-xs">+ Add Team</button>
         </div>
+
+        <!-- Age-Group Parent RSVP Check-In Bar (Milestone 20) -->
+        <div id="splitterRsvpBar" class="pt-2 border-t border-slate-700/70"></div>
       </div>
 
       <!-- Team Summary Cards & Opposition Inputs -->
@@ -717,6 +725,17 @@
       <button type="button" id="neoFabToggle" class="neo-fab-toggle" aria-expanded="false" aria-controls="neoFabActions" aria-label="Quick match actions">
         <span class="neo-fab-plus" aria-hidden="true"></span>
       </button>
+    </div>
+  </div>
+
+  <!-- MATCHDAY PARENT RSVP MANAGER MODAL (Milestone 20) -->
+  <div id="rsvpManagerModal" class="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4 hidden overflow-y-auto">
+    <div class="bg-slate-800 border border-slate-700 w-full max-w-sm rounded-xl p-4 text-white shadow-2xl space-y-3 my-auto">
+      <div class="flex justify-between items-center">
+        <h3 class="font-bold text-emerald-400 text-sm">📲 Matchday Parent RSVP Check-In</h3>
+        <button type="button" onclick="closeRsvpManagerModal()" class="text-slate-400 hover:text-white font-bold px-1">✕</button>
+      </div>
+      <div id="rsvpManagerBody"></div>
     </div>
   </div>
 

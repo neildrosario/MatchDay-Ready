@@ -610,5 +610,22 @@ service cloud.firestore {
       allow delete: if isClubAdmin(resource.data.clubId)
         || canEditTeam(resource.data.clubId, resource.data.teamId);
     }
+
+    // --- MATCHDAY PARENT RSVP CHECK-INS (CAPABILITY TOKEN — NO PARENT LOGIN REQUIRED) ---
+    match /rsvps/{token} {
+      // Exact capability token lookup for parents (no global list enumeration!)
+      allow get: if true;
+      allow list: if isClubMember(resource.data.clubId);
+      allow create: if isClubMember(request.resource.data.clubId) && userRole() != 'viewer';
+      allow update: if (
+        isClubMember(resource.data.clubId)
+        && request.resource.data.clubId == resource.data.clubId
+        && userRole() != 'viewer'
+      ) || (
+        resource.data.active == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['responses', 'updatedAt'])
+      );
+      allow delete: if isClubMember(resource.data.clubId) && userRole() != 'viewer';
+    }
   }
 }

@@ -21,6 +21,7 @@ flowchart LR
     M15 --> M17["M17: Glass/Neo UI & RBAC Hardening"]
     M17 --> M18["M18: Seasons & Fixture Calendar"]
     M18 --> M19["M19: Opt-In Analytics & Dev Officer"]
+    M19 --> M20["M20: Parent RSVP Check-In"]
 ```
 
 ---
@@ -208,3 +209,14 @@ flowchart LR
   * **Club Development Officer View (`📊 Stats → 🎓 Dev Officer`):** Consolidates **all age groups and teams within the club** into one pathway overview (sorted naturally `U7`–`U18+`), with club-wide KPIs (active participation, club fairness score, multi-position development %, shared pool), Development Attention alerts, age-group filter pills, 1-tap team drill-down, and club-wide leaderboards. Dedicated Development Officers with `Stats` disabled automatically see **`📈 Analytics`** in the bottom nav.
   * **Coach & Club Exports:** Added 1-tap **📥 CSV** spreadsheet downloads and **🖨️ Printable PDF Season Reports** (with Club Crest) for both individual teams and the consolidated Club Development Officer pathway.
   * **Automated Unit Tests:** Expanded [tests/permissions.test.js](file:///home/neildrosario/MatchDay-Ready/tests/permissions.test.js) and added [tests/analytics-and-dev-officer.test.js](file:///home/neildrosario/MatchDay-Ready/tests/analytics-and-dev-officer.test.js) bringing the suite to 49 passing tests across 9 suites.
+
+---
+
+### Milestone 20: Matchday Parent RSVP / Availability Check-In
+* **Files:** [src/engine.js](file:///home/neildrosario/MatchDay-Ready/src/engine.js), [src/db.js](file:///home/neildrosario/MatchDay-Ready/src/db.js), [src/rsvp.js](file:///home/neildrosario/MatchDay-Ready/src/rsvp.js), [src/pitch.js](file:///home/neildrosario/MatchDay-Ready/src/pitch.js), [src/splitter.js](file:///home/neildrosario/MatchDay-Ready/src/splitter.js), [src/fixtures.js](file:///home/neildrosario/MatchDay-Ready/src/fixtures.js), [src/main.js](file:///home/neildrosario/MatchDay-Ready/src/main.js), [src/swipe.js](file:///home/neildrosario/MatchDay-Ready/src/swipe.js), [src/theme-glass-turf.css](file:///home/neildrosario/MatchDay-Ready/src/theme-glass-turf.css), [src/theme-neo.css](file:///home/neildrosario/MatchDay-Ready/src/theme-neo.css), [firestore.rules](file:///home/neildrosario/MatchDay-Ready/firestore.rules), [firestore.indexes.json](file:///home/neildrosario/MatchDay-Ready/firestore.indexes.json), [index.html](file:///home/neildrosario/MatchDay-Ready/index.html), [public/sw.js](file:///home/neildrosario/MatchDay-Ready/public/sw.js), [tests/rsvp.test.js](file:///home/neildrosario/MatchDay-Ready/tests/rsvp.test.js)
+* **What Was Built:**
+  * **Zero-Login Parent Check-In Page (`?rsvp=<token>`):** Parents open a coach-shared link directly from WhatsApp (no account or sign-in needed), see the club-branded match card (date, kick-off, Home/Away, venue, opposition, live squad counts), tap their child's name, and submit **✅ IN / ❓ MAYBE / ❌ OUT** with an optional note. Uses Firestore dot-notation updates (`responses.<playerId>`) so concurrent parent replies never collide.
+  * **Capability-Token Security (`rsvps/{token}`):** Hardened [firestore.rules](file:///home/neildrosario/MatchDay-Ready/firestore.rules) with exact-token `get` access (no public listing), public `update` strictly limited to `responses` & `updatedAt` while `active == true`, and instant write-locking when the coach closes check-in.
+  * **Coach RSVP Manager Modal (`#rsvpManagerModal`):** Generate or refresh team-level or age-group-wide RSVP links, copy a formatted WhatsApp parent invite in 1 tap, preview the parent screen, override individual replies manually, and close/reopen or delete polls.
+  * **Direct Feed Into Fixtures, Squad Splitter & Pitch:** Shows live `✅ / ❓ / ❌` RSVP badges on upcoming fixture cards and Squad Splitter roll-call rows, with 1-tap **`⚡ Apply RSVP`** in Squad Splitter (auto-marking `OUT` players `🚫 Off`) and **`⚡ Sync Off`** on Pitch (syncing unavailable players across all match periods).
+  * **Automated Unit Tests:** Added [tests/rsvp.test.js](file:///home/neildrosario/MatchDay-Ready/tests/rsvp.test.js) bringing the suite to 54 passing tests across 10 suites.

@@ -334,7 +334,7 @@ html[data-ui="neo"] .ui-theme-picker-list > button[data-active="true"] .ui-theme
    -------------------------------------------------------------------------- */
 
 /* Cards */
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="bg-slate-800"] {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="bg-slate-800"] {
   background: var(--neo-surface);
   border-color: transparent;
   box-shadow: var(--neo-shadow-card);
@@ -345,87 +345,87 @@ html[data-ui="neo"] main [class*="bg-slate-800"]:not(button):not(span):not(selec
 }
 
 /* Inset rows / wells */
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is([class*="bg-slate-900"], [class*="bg-slate-950"]) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is([class*="bg-slate-900"], [class*="bg-slate-950"]) {
   background: var(--neo-inset);
   border-color: transparent;
 }
 
 /* Neutral chips / secondary surfaces */
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is([class*="bg-slate-700"], [class*="bg-slate-600"]) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is([class*="bg-slate-700"], [class*="bg-slate-600"]) {
   background: var(--neo-soft);
   border-color: transparent;
   color: var(--neo-ink);
 }
 
 /* Text */
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.text-white, .text-slate-100, .text-slate-200, .hover\:text-white:hover, .hover\:text-slate-200:hover) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.text-white, .text-slate-100, .text-slate-200, .hover\:text-white:hover, .hover\:text-slate-200:hover) {
   color: var(--neo-ink);
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) .text-slate-300 {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) .text-slate-300 {
   color: var(--neo-ink-2);
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) .text-slate-400 {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) .text-slate-400 {
   color: var(--neo-ink-3);
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) .text-slate-500 {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) .text-slate-500 {
   color: var(--neo-ink-4);
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is([class*="text-emerald-"], [class*="text-green-"], [class*="text-lime-"]) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is([class*="text-emerald-"], [class*="text-green-"], [class*="text-lime-"]) {
   color: var(--neo-lime-text);
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="text-sky-"] {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="text-sky-"] {
   color: #0369a1;
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="text-amber-"] {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="text-amber-"] {
   color: #b45309;
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="text-yellow-"] {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="text-yellow-"] {
   color: #a16207;
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="text-rose-"] {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="text-rose-"] {
   color: #e11d48;
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="text-purple-"] {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="text-purple-"] {
   color: #7e22ce;
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="text-indigo-"] {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="text-indigo-"] {
   color: #4338ca;
 }
 
 /* Borders */
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is([class*="border-slate-"], [class*="divide-slate-"] > *) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is([class*="border-slate-"], [class*="divide-slate-"] > *) {
   border-color: var(--neo-line);
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="border-emerald-"] {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="border-emerald-"] {
   border-color: rgba(77, 124, 15, 0.28);
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="border-sky-"] {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="border-sky-"] {
   border-color: rgba(3, 105, 161, 0.22);
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is([class*="border-amber-"], [class*="border-yellow-"]) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is([class*="border-amber-"], [class*="border-yellow-"]) {
   border-color: rgba(180, 83, 9, 0.25);
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="border-rose-"] {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) [class*="border-rose-"] {
   border-color: rgba(225, 29, 72, 0.25);
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is([class*="border-purple-"], [class*="border-indigo-"]) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is([class*="border-purple-"], [class*="border-indigo-"]) {
   border-color: rgba(126, 34, 206, 0.22);
 }
 
 /* Tinted banners & badges */
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-emerald-500\/20, .bg-emerald-600\/20, .bg-emerald-600\/25, .bg-emerald-600\/30, [class*="bg-emerald-950"], [class*="bg-emerald-900"], [class*="bg-emerald-800"]) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-emerald-500\/20, .bg-emerald-600\/20, .bg-emerald-600\/25, .bg-emerald-600\/30, [class*="bg-emerald-950"], [class*="bg-emerald-900"], [class*="bg-emerald-800"]) {
   background: var(--neo-lime-tint);
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-sky-500\/20, .bg-sky-600\/30, [class*="bg-sky-950"]) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-sky-500\/20, .bg-sky-600\/30, [class*="bg-sky-950"]) {
   background: #e7f3fc;
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-amber-500\/15, .bg-amber-500\/20, [class*="bg-amber-950"], [class*="bg-amber-900"], .bg-yellow-500\/20) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-amber-500\/15, .bg-amber-500\/20, [class*="bg-amber-950"], [class*="bg-amber-900"], .bg-yellow-500\/20) {
   background: #fff3dc;
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-rose-500\/20, .bg-rose-600\/20, .bg-rose-600\/30, [class*="bg-rose-950"]) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-rose-500\/20, .bg-rose-600\/20, .bg-rose-600\/30, [class*="bg-rose-950"]) {
   background: #ffe9ed;
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-purple-500\/20, .bg-purple-600\/25, .bg-indigo-500\/20) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-purple-500\/20, .bg-purple-600\/25, .bg-indigo-500\/20) {
   background: #f1ebff;
 }
 
@@ -436,60 +436,60 @@ html[data-ui="neo"] main :is(.bg-emerald-500\/20, [class*="bg-emerald-950"], .bg
 /* --------------------------------------------------------------------------
    4. Buttons
    -------------------------------------------------------------------------- */
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(button, label, a):is([class*="bg-slate-700"], [class*="bg-slate-600"]):hover {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(button, label, a):is([class*="bg-slate-700"], [class*="bg-slate-600"]):hover {
   background: var(--neo-soft-hover);
 }
 
-html[data-ui="neo"] :is(main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button:is(.rounded, .rounded-lg) {
+html[data-ui="neo"] :is(main, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button:is(.rounded, .rounded-lg) {
   border-radius: var(--neo-radius-ctrl);
 }
 
 /* Primary: electric lime with ink text */
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-emerald-600, .bg-emerald-500) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-emerald-600, .bg-emerald-500) {
   background: var(--neo-lime);
   color: var(--neo-ink);
   border-color: transparent;
   box-shadow: 0 8px 18px -10px var(--neo-lime-glow);
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-emerald-600, .bg-emerald-500):is(button):hover {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-emerald-600, .bg-emerald-500):is(button):hover {
   background: var(--neo-lime-hover);
 }
 
 /* Strong secondary: ink */
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-indigo-600, .bg-indigo-600\/80, .bg-indigo-500) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-indigo-600, .bg-indigo-600\/80, .bg-indigo-500) {
   background: var(--neo-ink);
   color: #ffffff;
   border-color: transparent;
 }
 
 /* Accent solids */
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-sky-600, .bg-sky-500) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-sky-600, .bg-sky-500) {
   background: var(--neo-blue);
   color: #ffffff;
   border-color: transparent;
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-amber-600, .bg-amber-600\/80, .bg-amber-500, .bg-amber-700) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-amber-600, .bg-amber-600\/80, .bg-amber-500, .bg-amber-700) {
   background: var(--neo-amber);
   color: var(--neo-ink);
   border-color: transparent;
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-rose-600, .bg-rose-600\/80, .bg-rose-600\/90, .bg-rose-500) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-rose-600, .bg-rose-600\/80, .bg-rose-600\/90, .bg-rose-500) {
   background: var(--neo-rose);
   color: #ffffff;
   border-color: transparent;
 }
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-purple-600, .bg-purple-500) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-purple-600, .bg-purple-500) {
   background: var(--neo-violet);
   color: #ffffff;
   border-color: transparent;
 }
 
 /* Text classes inside solids inherit the solid's foreground */
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-indigo-600, .bg-indigo-500, .bg-sky-600, .bg-sky-500, .bg-rose-600, .bg-rose-500, .bg-purple-600, .bg-purple-500, .bg-emerald-600, .bg-emerald-500, .bg-amber-600, .bg-amber-500) :is(.text-white, [class*="text-slate-"], [class*="text-emerald-"]) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(.bg-indigo-600, .bg-indigo-500, .bg-sky-600, .bg-sky-500, .bg-rose-600, .bg-rose-500, .bg-purple-600, .bg-purple-500, .bg-emerald-600, .bg-emerald-500, .bg-amber-600, .bg-amber-500) :is(.text-white, [class*="text-slate-"], [class*="text-emerald-"]) {
   color: inherit;
 }
 
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button:is(.bg-indigo-600, .bg-sky-600, .bg-rose-600, .bg-purple-600, .bg-amber-600):hover {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button:is(.bg-indigo-600, .bg-sky-600, .bg-rose-600, .bg-purple-600, .bg-amber-600):hover {
   filter: brightness(1.06);
 }
 
@@ -508,7 +508,7 @@ html[data-ui="neo"] #authModal button.bg-white {
 /* --------------------------------------------------------------------------
    5. Inputs & form controls
    -------------------------------------------------------------------------- */
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
   background: var(--neo-inset);
   border: 1px solid transparent;
   border-radius: 12px;
@@ -516,7 +516,7 @@ html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModa
   transition: border-color 150ms ease, box-shadow 200ms ease, background-color 150ms ease;
 }
 
-html[data-ui="neo"] :is(main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):not([class*="py-0"]) {
+html[data-ui="neo"] :is(main, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):not([class*="py-0"]) {
   min-height: 36px;
 }
 
@@ -524,7 +524,7 @@ html[data-ui="neo"] :is(input, textarea)::placeholder {
   color: #9aa0ab;
 }
 
-html[data-ui="neo"] :is(header, main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(input, select, textarea):focus {
+html[data-ui="neo"] :is(header, main, #parentRsvpScreen, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) :is(input, select, textarea):focus {
   outline: none;
   background: var(--neo-surface);
   border-color: #84cc16;
@@ -773,24 +773,24 @@ html[data-ui="neo"] #view-stats tbody tr:hover {
 /* --------------------------------------------------------------------------
    10. Bottom sheets (modals) — Shared by Neo and Glass & Turf
    -------------------------------------------------------------------------- */
-:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
+:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
   align-items: flex-end;
   padding: 0;
   animation: neo-fade-in 240ms ease both;
 }
 
-html[data-ui="neo"] :is(#playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
+html[data-ui="neo"] :is(#rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
   background: rgba(11, 11, 15, 0.38);
 }
 
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  :is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
+  :is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
   }
 }
 
-:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div {
+:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div {
   position: relative;
   width: 100%;
   max-width: 30rem;
@@ -803,14 +803,14 @@ html[data-ui="neo"] :is(#playerCardModal, #fixtureModal, #swapModal, #eventModal
   animation: neo-sheet-in 460ms var(--neo-ease) both;
 }
 
-html[data-ui="neo"] :is(#playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div {
+html[data-ui="neo"] :is(#rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div {
   background: var(--neo-surface);
   color: var(--neo-ink);
   border: 0;
   box-shadow: 0 -16px 48px -12px rgba(11, 11, 15, 0.3);
 }
 
-:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div::before {
+:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div::before {
   content: "";
   display: block;
   width: 40px;
@@ -820,18 +820,18 @@ html[data-ui="neo"] :is(#playerCardModal, #fixtureModal, #swapModal, #eventModal
   background: #d9dce2;
 }
 
-html[data-ui="glass-turf"] :is(#playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div::before {
+html[data-ui="glass-turf"] :is(#rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div::before {
   background: rgba(167, 243, 208, 0.32);
 }
 
-:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div h3 {
+:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div h3 {
   font-size: 1rem;
   font-weight: 800;
   letter-spacing: -0.02em;
 }
 
-:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div > div:last-child > button,
-:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#playerCardModal, #fixtureModal, #swapModal, #eventModal) > div button {
+:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) > div > div:last-child > button,
+:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(#rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal) > div button {
   min-height: 44px;
 }
 
@@ -1300,7 +1300,7 @@ html[data-nav-dir="back"]::view-transition-new(neo-main) {
 }
 
 /* Tactile press feedback */
-:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button {
+:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(main, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button {
   transition:
     transform 350ms var(--neo-spring),
     background-color 200ms ease,
@@ -1310,7 +1310,7 @@ html[data-nav-dir="back"]::view-transition-new(neo-main) {
   touch-action: manipulation;
 }
 
-:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(main, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button:not(:disabled):active {
+:is(html[data-ui="neo"], html[data-ui="glass-turf"]) :is(main, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) button:not(:disabled):active {
   transform: scale(0.97);
 }
 
@@ -1350,7 +1350,7 @@ html[data-ui="neo"] :is(button, summary, [role="radio"]):focus-visible {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  html[data-ui="neo"] :is(header, #bottomNav, .neo-fab-scrim, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
+  html[data-ui="neo"] :is(header, #bottomNav, .neo-fab-scrim, #rsvpManagerModal, #playerCardModal, #fixtureModal, #swapModal, #eventModal, #betaImportModal, #authModal, #accessGateModal) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

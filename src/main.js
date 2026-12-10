@@ -88,10 +88,28 @@ import {
   renderSquadSplitter,
   autoSplitAgeGroupPlayers,
   resetSplitterToPrimary,
+  applyRsvpToSquadSplitter,
   handleQuickAddAgeGroupTeam,
   handlePublishSquadSplit,
   copySquadSplitWhatsApp
 } from './splitter.js';
+import {
+  initPublicRsvpModeIfPresent,
+  exitParentRsvpToApp,
+  selectPublicRsvpPlayer,
+  setPublicRsvpStatus,
+  setPublicRsvpSearch,
+  handlePublicRsvpSubmit,
+  openRsvpManagerModal,
+  closeRsvpManagerModal,
+  renderRsvpManagerModal,
+  copyActiveRsvpWhatsApp,
+  copyActiveRsvpLink,
+  applyActiveRsvpToPitchUI,
+  applyActiveRsvpToSplitterUI,
+  toggleActiveRsvpClosedUI,
+  deleteActiveRsvpUI
+} from './rsvp.js';
 import {
   renderFixturesCalendar,
   setFixtureFilter,
@@ -278,9 +296,24 @@ Object.assign(window, {
   renderSquadSplitter,
   autoSplitAgeGroupPlayers,
   resetSplitterToPrimary,
+  applyRsvpToSquadSplitter,
   handleQuickAddAgeGroupTeam,
   handlePublishSquadSplit,
   copySquadSplitWhatsApp,
+  exitParentRsvpToApp,
+  selectPublicRsvpPlayer,
+  setPublicRsvpStatus,
+  setPublicRsvpSearch,
+  handlePublicRsvpSubmit,
+  openRsvpManagerModal,
+  closeRsvpManagerModal,
+  renderRsvpManagerModal,
+  copyActiveRsvpWhatsApp,
+  copyActiveRsvpLink,
+  applyActiveRsvpToPitchUI,
+  applyActiveRsvpToSplitterUI,
+  toggleActiveRsvpClosedUI,
+  deleteActiveRsvpUI,
   renderFixturesCalendar,
   setFixtureFilter,
   setFixtureTeamScope,
@@ -357,6 +390,12 @@ Object.assign(window, {
 
 document.addEventListener('DOMContentLoaded', () => {
   initUiTheme();
+
+  // Milestone 20: Standalone Parent RSVP Check-In mode (?rsvp=<token>) — zero login required
+  if (initPublicRsvpModeIfPresent()) {
+    return;
+  }
+
   subscribeAppState(() => {
     renderAuthStatusBanner();
     renderAccessGate();
@@ -365,6 +404,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderPitch();
     renderMatchTimer();
     renderAdminCoachesPanel();
+    renderRsvpManagerModal();
     const activeProfile = getActiveUserProfile();
     if (currentView === 'admin' && !isClubAdmin(activeProfile)) {
       switchView('pitch');

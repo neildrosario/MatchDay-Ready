@@ -1,10 +1,10 @@
 # MatchDay Ready — Roadmap (Milestones 13+)
 
-Milestones 1–19 are complete and documented in [RELEASE_NOTES.md](./RELEASE_NOTES.md).
+All planned Milestones 1–20 are complete and documented in [RELEASE_NOTES.md](./RELEASE_NOTES.md).
 
 ---
 
-## ✅ Completed Milestones (M13–M19)
+## ✅ Completed Milestones (M13–M20)
 
 ### ✅ Milestone 13 (Phase 1): Access Control, 4-Role RBAC, Invites + Join Code & Firestore Hardening
 - 4-role hierarchy (`admin`, `lead`, `coach`, `viewer`) enforced in [src/permissions.js](./src/permissions.js), UI views, and [firestore.rules](./firestore.rules).
@@ -42,7 +42,8 @@ Milestones 1–19 are complete and documented in [RELEASE_NOTES.md](./RELEASE_NO
 - **Team Season Analytics & Coach Exports ([src/analytics.js](./src/analytics.js)):** Playing-time fairness index & color-coded positional fairness bar chart (`GK`/`DEF`/`MID`/`ATT` + Squad Avg line), under-played alerts (`< 80%`), Top Scorers / Assists / Effort & POTM Stars leaderboards, shareable **Player Season Card PNG** exports, and **CSV / Printable PDF** season reports.
 - **Club Development Officer View:** Consolidates **all age groups & teams within the club** into a single pathway dashboard with natural age-group ordering (`U8` → `U10` → `U12`...), club-wide KPIs (participation, club fairness index, multi-position development %, shared pool), Development Attention alerts, 1-tap team drill-down, club-wide leaderboards, and consolidated Club CSV / PDF reports.
 
----
-
-## 🔮 Future Candidates (M20+)
-- **Matchday Parent RSVP / Availability Check-In:** Shareable availability link (`In / Out / Maybe`) feeding directly into the Squad Splitter and Unavailable lists.
+### ✅ Milestone 20: Matchday Parent RSVP / Availability Check-In
+- **Zero-Login Capability-Token Parent Check-In (`?rsvp=<token>`):** Shareable check-in links backed by `rsvps/{token}` in [firestore.rules](./firestore.rules) (exact token lookup only, zero global listing, public updates strictly restricted to `responses` while open). Parents tap their child's name and submit **✅ In / ❓ Maybe / ❌ Out** + optional note with instant live sync across Classic, Glass & Turf, and Neo themes.
+- **Coach RSVP Manager Modal ([src/rsvp.js](./src/rsvp.js)):** 1-tap WhatsApp parent invite copy, raw link copy, live preview, real-time response tally, manual coach override buttons, Close/Reopen check-in toggle, and optional "Treat Maybe as Off" setting.
+- **Direct Workflow Integration:** Embedded live RSVP badges & 1-tap sync across **📅 Fixtures**, **📋 Squad Splitter** (auto-marks `OUT` kids as `🚫 Off` and shows live `✅`/`❓`/`❌` badges in roll call), and **🏟️ Pitch** (auto-syncs `OUT` kids to Unavailable across all match periods).
+- **Pure Engine & Unit Tests:** Added RSVP helpers in [src/engine.js](./src/engine.js) and automated test coverage in [tests/rsvp.test.js](./tests/rsvp.test.js).

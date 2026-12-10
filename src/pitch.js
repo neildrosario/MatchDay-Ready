@@ -21,6 +21,9 @@ import {
   countLoggedTeamGoals,
   normalizeScoreValue,
   computeFixtureOutcome,
+  getRsvpForContext,
+  summarizeRsvpResponses,
+  applyRsvpToCurrentMatchUnavailable,
   selectTeam,
   selectDate,
   saveMatchMetadata,
@@ -612,6 +615,50 @@ export function renderPitch() {
         toggleUnavailable(cb.getAttribute('data-unavail-player'));
       });
     });
+  }
+
+  // 4B. Render Matchday Parent RSVP Check-In Bar (Milestone 20)
+  const rsvpBar = document.getElementById('pitchRsvpBar');
+  if (rsvpBar) {
+    const rsvpDoc = getRsvpForContext({
+      dateStr: appState.selectedDate,
+      teamId: team.teamId,
+      ageGroup: team.ageGroup
+    });
+    if (rsvpDoc) {
+      const sum = summarizeRsvpResponses(rsvpDoc);
+      rsvpBar.innerHTML = `
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <div class="min-w-0">
+            <div class="font-bold text-emerald-300 text-[11px]">📲 Parent RSVP (${sum.respondedCount}/${sum.total})</div>
+            <div class="text-[10px] text-slate-300">✅ ${sum.inCount} In · ❓ ${sum.maybeCount} Maybe · ❌ ${sum.outCount} Out</div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            ${
+              editable
+                ? `<button type="button" id="pitchQuickSyncRsvpBtn" class="bg-indigo-600/80 hover:bg-indigo-500 text-white font-bold text-[10px] px-2 py-1 rounded">⚡ Sync Off</button>`
+                : ''
+            }
+            <button type="button" onclick="openRsvpManagerModal({ scope: '${rsvpDoc.scope}', teamId: '${team.teamId}', dateStr: '${appState.selectedDate}' })" class="bg-slate-700 hover:bg-slate-600 text-emerald-200 font-bold text-[10px] px-2 py-1 rounded">
+              Manage
+            </button>
+          </div>
+        </div>`;
+      rsvpBar.querySelector('#pitchQuickSyncRsvpBtn')?.addEventListener('click', async () => {
+        const res = await applyRsvpToCurrentMatchUnavailable({ rsvpDoc, treatMaybeAsUnavailable: false });
+        alert(`✅ Applied Parent RSVP across ${res.updatedPeriods} periods (${res.unavailableCount} player(s) unavailable).`);
+      });
+    } else if (editable) {
+      rsvpBar.innerHTML = `
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <span class="text-[11px] text-slate-400">📲 Need parent availability for ${appState.selectedDate}?</span>
+          <button type="button" onclick="openRsvpManagerModal({ scope: 'team', teamId: '${team.teamId}', dateStr: '${appState.selectedDate}' })" class="bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 font-bold text-[10px] px-2.5 py-1 rounded shrink-0">
+            📲 Parent RSVP Link
+          </button>
+        </div>`;
+    } else {
+      rsvpBar.innerHTML = '';
+    }
   }
 
   // 5. Render Mid-Period Swaps Log

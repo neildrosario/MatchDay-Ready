@@ -1867,3 +1867,150 @@ export function generateClubDevOfficerCsv(clubAnalytics, { clubName = 'Club', se
 
   return [headers, ...rows].map(row => row.map(escapeCsvCell).join(',')).join('\n');
 }
+
+// ============================================================================
+// Milestone 20: Matchday Parent RSVP / Availability Check-In Engine (Pure)
+// ============================================================================
+
+export const RSVP_STATUSES = ['IN', 'OUT', 'MAYBE'];
+
+export function generateRsvpToken(rng = Math.random) {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let out = 'rsvp_';
+  for (let i = 0; i < 14; i++) {
+    out += chars[Math.floor(rng() * chars.length)];
+  }
+  return out;
+}
+
+export function normalizeRsvpStatus(status) {
+  const up = String(status || '').trim().toUpperCase();
+  return RSVP_STATUSES.includes(up) ? up : null;
+}
+
+/**
+ * Summarizes an RSVP poll's responses into counts and categorized player lists.
+ */
+export function summarizeRsvpResponses(rsvpDoc = null) {
+  const players = Array.isArray(rsvpDoc?.players) ? rsvpDoc.players : [];
+  const responses = rsvpDoc?.responses && typeof rsvpDoc.responses === 'object' ? rsvpDoc.responses : {};
+
+  const inPlayers = [];
+  const outPlayers = [];
+  const maybePlayers = [];
+  const pendingPlayers = [];
+
+  players.forEach(p => {
+    if (!p || !p.playerId) return;
+    const resp = responses[p.playerId];
+    const st = normalizeRsvpStatus(resp?.status);
+    const enriched = {
+      playerId: p.playerId,
+      name: p.name || p.playerId,
+      status: st,
+      note: resp?.note || '',
+      parentName: resp?.parentName || '',
+      updatedAt: resp?.updatedAt || ''
+    };
+    if (st === 'IN') inPlayers.push(enriched);
+    else if (st === 'OUT') outPlayers.push(enriched);
+    else if (st === 'MAYBE') maybePlayers.push(enriched);
+    else pendingPlayers.push(enriched);
+  });
+
+  const total = players.length;
+  const respondedCount = inPlayers.length + outPlayers.length + maybePlayers.length;
+  const responseRatePct = total > 0 ? Math.round((respondedCount / total) * 100) : 0;
+
+  return {
+    total,
+    respondedCount,
+    responseRatePct,
+    inCount: inPlayers.length,
+    outCount: outPlayers.length,
+    maybeCount: maybePlayers.length,
+    pendingCount: pendingPlayers.length,
+    inPlayers,
+    outPlayers,
+    maybePlayers,
+    pendingPlayers
+  };
+}
+
+/**
+ * Merges RSVP responses into a match's `unavailablePlayers` name list:
+ * - OUT (and MAYBE if requested) -> added to unavailable list
+ * - IN -> removed from unavailable list
+ * - Pending (no reply) -> preserves existing coach selection
+ */
+export function mergeRsvpIntoUnavailableList({
+  currentUnavailable = [],
+  rsvpDoc = null,
+  treatMaybeAsUnavailable = false
+} = {}) {
+  const set = new Set(currentUnavailable || []);
+  const summary = summarizeRsvpResponses(rsvpDoc);
+
+  summary.outPlayers.forEach(p => set.add(p.name));
+  if (treatMaybeAsUnavailable) {
+    summary.maybePlayers.forEach(p => set.add(p.name));
+  }
+  summary.inPlayers.forEach(p => set.delete(p.name));
+
+  return Array.from(set);
+}
+
+/**
+ * Merges RSVP responses directly into Squad Splitter assignments (`{ [playerId]: teamId | 'OFF' }`):
+ * - OUT (and MAYBE if requested) -> marked 'OFF'
+ * - IN -> restored to primaryTeamId (or first team) if currently 'OFF'
+ * - Pending -> unchanged
+ */
+export function mergeRsvpIntoSplitterAssignments({
+  currentAssignments = {},
+  rsvpDoc = null,
+  players = [],
+  teams = [],
+  treatMaybeAsOff = false
+} = {}) {
+  const next = { ...currentAssignments };
+  const responses = rsvpDoc?.responses && typeof rsvpDoc.responses === 'object' ? rsvpDoc.responses : {};
+  const validTeamIds = new Set((teams || []).map(t => t.teamId));
+  const fallbackTeamId = teams[0]?.teamId || '';
+
+  (players || []).forEach(p => {
+    if (!p || !p.playerId) return;
+    const st = normalizeRsvpStatus(responses[p.playerId]?.status);
+    if (st === 'OUT' || (treatMaybeAsOff && st === 'MAYBE')) {
+      next[p.playerId] = 'OFF';
+    } else if (st === 'IN' && (!next[p.playerId] || next[p.playerId] === 'OFF')) {
+      next[p.playerId] = validTeamIds.has(p.primaryTeamId) ? p.primaryTeamId : fallbackTeamId;
+    }
+  });
+
+  return next;
+}
+
+/**
+ * Formats a WhatsApp-ready Parent RSVP Check-In message with the 1-tap link.
+ */
+export function formatRsvpWhatsAppInvite({ rsvpDoc = {}, rsvpUrl = '' } = {}) {
+  const club = rsvpDoc.clubName || 'Club';
+  const groupLabel = rsvpDoc.scope === 'ageGroup' ? `${rsvpDoc.ageGroup} Squads` : rsvpDoc.teamName || 'Squad';
+  const dateShort = formatFixtureDateShort(rsvpDoc.date || '');
+  const ko = rsvpDoc.kickoffTime ? ` @ ${rsvpDoc.kickoffTime}` : '';
+  const opp = rsvpDoc.opposition ? ` vs *${rsvpDoc.opposition}*` : '';
+  const venueIcon =
+    rsvpDoc.venueType === 'AWAY' ? '✈️ Away' : rsvpDoc.venueType === 'NEUTRAL' ? '⚖️ Neutral' : '🏠 Home';
+  const venueLoc = rsvpDoc.venue ? ` — 📍 ${rsvpDoc.venue}` : '';
+
+  const lines = [
+    `⚽ *${club} (${groupLabel}) — Matchday Availability Check-In*`,
+    `📅 ${dateShort}${ko}${opp}`,
+    `${venueIcon}${venueLoc}`,
+    '',
+    'Please tap the link below (no login needed) to mark your player *In / Out / Maybe*:',
+    rsvpUrl
+  ];
+  return lines.join('\n');
+}

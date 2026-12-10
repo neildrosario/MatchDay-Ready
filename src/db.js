@@ -67,7 +67,14 @@ import {
   computeTeamAnalytics,
   computeClubDevOfficerAnalytics,
   generateTeamAnalyticsCsv,
-  generateClubDevOfficerCsv
+  generateClubDevOfficerCsv,
+  RSVP_STATUSES,
+  generateRsvpToken,
+  normalizeRsvpStatus,
+  summarizeRsvpResponses,
+  mergeRsvpIntoUnavailableList,
+  mergeRsvpIntoSplitterAssignments,
+  formatRsvpWhatsAppInvite
 } from './engine.js';
 
 export {
@@ -105,7 +112,14 @@ export {
   computeTeamAnalytics,
   computeClubDevOfficerAnalytics,
   generateTeamAnalyticsCsv,
-  generateClubDevOfficerCsv
+  generateClubDevOfficerCsv,
+  RSVP_STATUSES,
+  generateRsvpToken,
+  normalizeRsvpStatus,
+  summarizeRsvpResponses,
+  mergeRsvpIntoUnavailableList,
+  mergeRsvpIntoSplitterAssignments,
+  formatRsvpWhatsAppInvite
 };
 
 const LOCAL_CLUB_STORE_KEY = 'matchday_club_store_v3';
@@ -223,7 +237,8 @@ function createInitialSeedData(adminUid = 'local_coach_1', adminEmail = 'neil@st
     teamRequests: {},
     players: playersMap,
     matches: {},
-    lineups: {}
+    lineups: {},
+    rsvps: {}
   };
 }
 
@@ -257,7 +272,8 @@ export const appState = {
   allMatches: {}, // { [matchId]: matchDoc } across all club teams
   matchesByTeam: {}, // { [matchId]: matchDoc } for selectedTeamId
   lineupsByMatch: {}, // { [matchId]: { 1: lineupDoc, 2: lineupDoc, 3: lineupDoc, 4: lineupDoc } }
-  sameDateLineupsAllTeams: [] // Used for real-time shared player conflict warnings
+  sameDateLineupsAllTeams: [], // Used for real-time shared player conflict warnings
+  allClubRsvps: [] // Matchday parent RSVP check-in polls (Milestone 20)
 };
 
 const listeners = new Set();
@@ -513,6 +529,10 @@ export function hydrateAppStateFromLocalStore(storeInput) {
     }
   });
 
+  appState.allClubRsvps = Object.values(store.rsvps || {})
+    .filter(r => r && (r.clubId || DEFAULT_CLUB_ID) === activeClubId)
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+
   notifyAppState();
 }
 
@@ -577,6 +597,7 @@ function resetClubRuntimeData() {
   appState.matchesByTeam = {};
   appState.lineupsByMatch = {};
   appState.sameDateLineupsAllTeams = [];
+  appState.allClubRsvps = [];
 }
 
 /**
@@ -1424,6 +1445,20 @@ export function startFirestoreSubscriptions(firebaseUser) {
         notifyAppState();
       },
       err => console.error('Lineups subscription error:', err)
+    )
+  );
+
+  // 8. Subscribe to Club Matchday Parent RSVPs (Milestone 20)
+  activeUnsubscribes.push(
+    onSnapshot(
+      query(collection(db, 'rsvps'), where('clubId', '==', clubId)),
+      snap => {
+        appState.allClubRsvps = snap.docs
+          .map(d => ({ token: d.id, ...d.data() }))
+          .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+        notifyAppState();
+      },
+      err => console.warn('RSVPs subscription note:', err)
     )
   );
 }
@@ -3952,4 +3987,314 @@ export async function importLegacyPrototypeData() {
   }
 
   return null;
+}
+
+// ============================================================================
+// Milestone 20: Matchday Parent RSVP / Availability Check-In Data Layer
+// ============================================================================
+
+export function getRsvpByTokenFromState(token) {
+  if (!token) return null;
+  return (appState.allClubRsvps || []).find(r => r && r.token === token) || null;
+}
+
+/**
+ * Finds the best matching RSVP check-in poll for a given date + team/ageGroup.
+ * Checks exact team match first, then age-group-wide poll for the same date.
+ */
+export function getRsvpForContext({ dateStr = appState.selectedDate, teamId = '', ageGroup = '' } = {}) {
+  const list = (appState.allClubRsvps || []).filter(r => r && r.date === dateStr);
+  if (list.length === 0) return null;
+
+  if (teamId) {
+    const exactTeam = list.find(r => r.scope === 'team' && r.teamId === teamId);
+    if (exactTeam) return exactTeam;
+  }
+  const resolvedAg =
+    ageGroup ||
+    appState.allClubTeams.find(t => t.teamId === teamId)?.ageGroup ||
+    getSelectedTeam()?.ageGroup ||
+    '';
+  if (resolvedAg) {
+    const agPoll = list.find(r => r.scope === 'ageGroup' && r.ageGroup === resolvedAg);
+    if (agPoll) return agPoll;
+  }
+  return null;
+}
+
+/**
+ * Creates a new shareable RSVP check-in poll (or refreshes an existing one for the same
+ * date + scope while preserving all parent responses already received!).
+ */
+export async function createOrRefreshRsvpPoll({
+  scope = 'team', // 'team' | 'ageGroup'
+  teamId = '',
+  ageGroup = '',
+  dateStr = appState.selectedDate
+} = {}) {
+  const clubId = getActiveClubId();
+  const clubName = appState.club?.shortName || appState.club?.name || DEFAULT_CLUB_NAME;
+  const clubLogoUrl = appState.club?.logoDataUrl || '';
+  const selectedTeam =
+    (teamId && appState.allClubTeams.find(t => t.teamId === teamId)) || getSelectedTeam();
+  const resolvedAgeGroup = (ageGroup || selectedTeam?.ageGroup || 'U10').trim();
+  const resolvedTeamId = scope === 'ageGroup' ? '' : selectedTeam?.teamId || '';
+  const resolvedTeamName =
+    scope === 'ageGroup' ? `${resolvedAgeGroup} Squads` : selectedTeam?.name || 'Squad';
+
+  // Find existing poll for same scope + target + date
+  const existing = (appState.allClubRsvps || []).find(
+    r =>
+      r &&
+      r.date === dateStr &&
+      r.scope === scope &&
+      (scope === 'ageGroup' ? r.ageGroup === resolvedAgeGroup : r.teamId === resolvedTeamId)
+  );
+
+  // Build safe public roster snapshot (display names only — zero PII)
+  const rosterSource =
+    scope === 'ageGroup'
+      ? (appState.players || [])
+          .filter(p => (p.ageGroup || 'U10') === resolvedAgeGroup)
+          .sort((a, b) => getPlayerDisplayName(a).localeCompare(getPlayerDisplayName(b)))
+      : getTeamPlayers(resolvedTeamId);
+
+  const playersSnapshot = rosterSource.map(p => ({
+    playerId: p.playerId,
+    name: getPlayerDisplayName(p)
+  }));
+
+  // Pull match metadata if a fixture exists for this team/date
+  const matchLookupId = resolvedTeamId ? getMatchId(resolvedTeamId, dateStr) : '';
+  const matchDoc = matchLookupId ? appState.allMatches?.[matchLookupId] : null;
+  const now = new Date().toISOString();
+  const token = existing?.token || generateRsvpToken();
+
+  const rsvpDoc = {
+    token,
+    clubId,
+    clubName,
+    clubLogoUrl,
+    scope,
+    ageGroup: resolvedAgeGroup,
+    teamId: resolvedTeamId,
+    teamName: resolvedTeamName,
+    date: dateStr,
+    kickoffTime: matchDoc?.kickoffTime || existing?.kickoffTime || '',
+    venueType: matchDoc?.venueType || existing?.venueType || 'HOME',
+    venue: matchDoc?.venue || existing?.venue || '',
+    opposition: matchDoc?.opposition || existing?.opposition || '',
+    competition: matchDoc?.competition || existing?.competition || 'League',
+    active: existing ? existing.active !== false : true,
+    players: playersSnapshot,
+    responses: existing?.responses ? { ...existing.responses } : {},
+    createdAt: existing?.createdAt || now,
+    createdBy: existing?.createdBy || appState.currentUser?.uid || 'local_coach_1',
+    updatedAt: now
+  };
+
+  // Optimistic update
+  const others = (appState.allClubRsvps || []).filter(r => r.token !== token);
+  appState.allClubRsvps = [rsvpDoc, ...others];
+  notifyAppState();
+
+  if (appState.mode === 'firebase') {
+    const { db } = getFirebaseServices();
+    await setDoc(doc(db, 'rsvps', token), rsvpDoc, { merge: true });
+  } else {
+    const store = loadLocalStore();
+    if (!store.rsvps) store.rsvps = {};
+    store.rsvps[token] = rsvpDoc;
+    saveLocalStore(store);
+  }
+
+  return rsvpDoc;
+}
+
+export async function toggleRsvpPollActive(token, active) {
+  if (!token) return;
+  const now = new Date().toISOString();
+  appState.allClubRsvps = (appState.allClubRsvps || []).map(r =>
+    r.token === token ? { ...r, active: Boolean(active), updatedAt: now } : r
+  );
+  notifyAppState();
+
+  if (appState.mode === 'firebase') {
+    const { db } = getFirebaseServices();
+    await setDoc(doc(db, 'rsvps', token), { active: Boolean(active), updatedAt: now }, { merge: true });
+  } else {
+    const store = loadLocalStore();
+    if (store.rsvps && store.rsvps[token]) {
+      store.rsvps[token] = { ...store.rsvps[token], active: Boolean(active), updatedAt: now };
+      saveLocalStore(store);
+    }
+  }
+}
+
+export async function deleteRsvpPoll(token) {
+  if (!token) return;
+  appState.allClubRsvps = (appState.allClubRsvps || []).filter(r => r.token !== token);
+  notifyAppState();
+
+  if (appState.mode === 'firebase') {
+    const { db } = getFirebaseServices();
+    await deleteDoc(doc(db, 'rsvps', token));
+  } else {
+    const store = loadLocalStore();
+    if (store.rsvps) {
+      delete store.rsvps[token];
+      saveLocalStore(store);
+    }
+  }
+}
+
+/**
+ * Submits a parent (or coach override) availability response for a player.
+ * Uses dot-notation field update (`responses.<playerId>`) in Firestore so concurrent
+ * parents checking in at the exact same second never overwrite each other!
+ */
+export async function submitParentRsvpResponse({
+  token,
+  playerId,
+  status,
+  note = '',
+  parentName = ''
+}) {
+  const cleanStatus = normalizeRsvpStatus(status);
+  if (!token || !playerId || !cleanStatus) {
+    throw new Error('Select a player and availability status (In / Out / Maybe).');
+  }
+  const now = new Date().toISOString();
+  const entry = {
+    status: cleanStatus,
+    note: String(note || '').trim().slice(0, 140),
+    parentName: String(parentName || '').trim().slice(0, 60),
+    updatedAt: now
+  };
+
+  // Update in-memory coach list if loaded
+  appState.allClubRsvps = (appState.allClubRsvps || []).map(r =>
+    r.token === token
+      ? { ...r, responses: { ...(r.responses || {}), [playerId]: entry }, updatedAt: now }
+      : r
+  );
+  notifyAppState();
+
+  const { db, configured } = getFirebaseServices();
+  if (configured && db) {
+    try {
+      await updateDoc(doc(db, 'rsvps', token), {
+        [`responses.${playerId}`]: entry,
+        updatedAt: now
+      });
+      return entry;
+    } catch (err) {
+      // If testing in Local Mode with a local-only RSVP token, fall through to local store
+      const store = loadLocalStore();
+      if (store.rsvps && store.rsvps[token]) {
+        store.rsvps[token].responses = { ...(store.rsvps[token].responses || {}), [playerId]: entry };
+        store.rsvps[token].updatedAt = now;
+        saveLocalStore(store);
+        return entry;
+      }
+      throw err;
+    }
+  } else {
+    const store = loadLocalStore();
+    if (!store.rsvps || !store.rsvps[token]) {
+      throw new Error('RSVP check-in link not found.');
+    }
+    store.rsvps[token].responses = { ...(store.rsvps[token].responses || {}), [playerId]: entry };
+    store.rsvps[token].updatedAt = now;
+    saveLocalStore(store);
+    return entry;
+  }
+}
+
+/**
+ * Real-time public subscription for the standalone Parent Check-In page (`?rsvp=<token>`).
+ * Works with zero login in Firebase mode and seamlessly in Local Mode for offline testing!
+ */
+export function subscribePublicRsvpByToken(token, onUpdate, onError) {
+  if (!token) {
+    onError?.(new Error('Missing RSVP link token.'));
+    return () => {};
+  }
+
+  const { db, configured } = getFirebaseServices();
+  if (configured && db) {
+    return onSnapshot(
+      doc(db, 'rsvps', token),
+      snap => {
+        if (snap.exists()) {
+          onUpdate({ token: snap.id, ...snap.data() });
+        } else {
+          // Check local store fallback (useful when previewing a local sandbox RSVP)
+          const localDoc = loadLocalStore().rsvps?.[token];
+          if (localDoc) {
+            onUpdate(localDoc);
+          } else {
+            onUpdate(null);
+          }
+        }
+      },
+      err => {
+        const localDoc = loadLocalStore().rsvps?.[token];
+        if (localDoc) {
+          onUpdate(localDoc);
+        } else {
+          onError?.(err);
+        }
+      }
+    );
+  }
+
+  // Local Mode fallback
+  const localDoc = loadLocalStore().rsvps?.[token] || null;
+  onUpdate(localDoc);
+  const onStorage = e => {
+    if (e.key === LOCAL_CLUB_STORE_KEY) {
+      onUpdate(loadLocalStore().rsvps?.[token] || null);
+    }
+  };
+  window.addEventListener('storage', onStorage);
+  return () => window.removeEventListener('storage', onStorage);
+}
+
+/**
+ * Applies an RSVP poll's availability directly into ALL periods of the current Pitch match:
+ * - Marks OUT (and optionally MAYBE) players as Unavailable & removes them from lineup slots
+ * - Removes IN players from the Unavailable list
+ */
+export async function applyRsvpToCurrentMatchUnavailable({
+  rsvpDoc,
+  treatMaybeAsUnavailable = false
+} = {}) {
+  if (!rsvpDoc) return { updatedPeriods: 0, unavailableCount: 0 };
+  const match = getCurrentMatchDoc();
+  const periods = getMatchPeriods(match);
+  let lastCount = 0;
+
+  for (const pNum of periods) {
+    const qDoc = getQuarterLineupDoc(pNum, match.matchId);
+    const nextUnavail = mergeRsvpIntoUnavailableList({
+      currentUnavailable: qDoc.unavailablePlayers || [],
+      rsvpDoc,
+      treatMaybeAsUnavailable
+    });
+    const unavailSet = new Set(nextUnavail);
+    const nextLineup = { ...(qDoc.lineup || {}) };
+    Object.keys(nextLineup).forEach(posId => {
+      if (unavailSet.has(nextLineup[posId])) {
+        delete nextLineup[posId];
+      }
+    });
+    lastCount = nextUnavail.length;
+    await saveQuarterLineup(pNum, {
+      lineup: nextLineup,
+      unavailablePlayers: nextUnavail
+    });
+  }
+
+  return { updatedPeriods: periods.length, unavailableCount: lastCount };
 }

@@ -75,6 +75,6 @@ Every push to `main` triggers [.github/workflows/firebase-hosting.yml](./.github
 ---
 
 ## 📚 Documentation
-- [RELEASE_NOTES.md](./RELEASE_NOTES.md) — Detailed milestone-by-milestone changelog (Milestones 1–16)
-- [ROADMAP.md](./ROADMAP.md) — Completed phases & upcoming Milestone 17+ candidates
+- [RELEASE_NOTES.md](./RELEASE_NOTES.md) — Detailed milestone-by-milestone changelog (Milestones 1–20)
+- [ROADMAP.md](./ROADMAP.md) — Completed phases (Milestones 13–20)
 - [firestore.rules](./firestore.rules) — Hardened multi-tenant Cloud Firestore security rules

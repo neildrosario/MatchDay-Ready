@@ -12,7 +12,9 @@ import {
   computeSeasonSummary,
   countLoggedTeamGoals,
   formatFixtureDateShort,
-  formatFixtureWhatsAppText
+  formatFixtureWhatsAppText,
+  getRsvpForContext,
+  summarizeRsvpResponses
 } from './db.js';
 import { canEditTeam, isClubAdmin } from './permissions.js';
 
@@ -122,6 +124,21 @@ function renderFixtureCardHtml(f, { showTeamBadge, canEdit }) {
     ? 'border-amber-500/40'
     : 'border-slate-700';
 
+  const rsvpDoc = getRsvpForContext({
+    dateStr: f.date,
+    teamId: f.teamId,
+    ageGroup: teamObj?.ageGroup || ''
+  });
+  const rsvpSummary = rsvpDoc ? summarizeRsvpResponses(rsvpDoc) : null;
+  const rsvpBadgeHtml = rsvpSummary
+    ? `<div class="text-[10px] text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 rounded px-2 py-0.5 inline-flex items-center gap-1.5 mt-1">
+         <span>📲 RSVP:</span>
+         <strong>✅ ${rsvpSummary.inCount}</strong>
+         <span class="text-amber-300">❓ ${rsvpSummary.maybeCount}</span>
+         <span class="text-rose-300">❌ ${rsvpSummary.outCount}</span>
+       </div>`
+    : '';
+
   return `
     <div class="bg-slate-800/95 border ${borderClass} rounded-lg p-3 space-y-2 text-xs shadow">
       <div class="flex items-start justify-between gap-2">
@@ -145,6 +162,7 @@ function renderFixtureCardHtml(f, { showTeamBadge, canEdit }) {
               ? `<div class="text-[11px] text-slate-400 truncate">📍 ${escapeHtml(f.venue)}</div>`
               : ''
           }
+          ${rsvpBadgeHtml}
           ${
             f.scoreNotes
               ? `<div class="text-[10px] text-slate-300 italic bg-slate-900/60 px-2 py-1 rounded border border-slate-700/70">${escapeHtml(
@@ -162,6 +180,17 @@ function renderFixtureCardHtml(f, { showTeamBadge, canEdit }) {
         )}" class="fixture-open-pitch-btn flex-1 bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-200 border border-emerald-500/40 py-1.5 px-2 rounded font-bold text-[11px] transition">
           🏟️ ${isSelectedNow ? 'Active on Pitch' : 'Open Pitch'}
         </button>
+        ${
+          f.isUpcoming && (canEdit || rsvpDoc)
+            ? `<button type="button" onclick="openRsvpManagerModal({ scope: 'team', teamId: '${escapeHtml(
+                f.teamId
+              )}', dateStr: '${escapeHtml(
+                f.date
+              )}' })" class="bg-sky-600/25 hover:bg-sky-600/40 text-sky-200 border border-sky-500/40 py-1.5 px-2 rounded font-bold text-[11px]" title="Parent Availability Check-In Link">
+                📲 RSVP
+              </button>`
+            : ''
+        }
         ${
           canEdit
             ? `<button type="button" data-edit-fixture="${escapeHtml(

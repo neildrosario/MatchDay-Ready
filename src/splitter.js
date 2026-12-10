@@ -4,10 +4,15 @@ import {
   getSelectedTeam,
   getPlayerDisplayName,
   getMatchId,
+  getRsvpForContext,
+  summarizeRsvpResponses,
   createClubTeam,
   publishAgeGroupSquadSplit
 } from './db.js';
-import { computeAutoSplitAssignments } from './engine.js';
+import {
+  computeAutoSplitAssignments,
+  mergeRsvpIntoSplitterAssignments
+} from './engine.js';
 import {
   canPublishSquadSplit,
   canCreateTeamInAgeGroup
@@ -149,6 +154,25 @@ export function resetSplitterToPrimary() {
   renderSquadSplitter();
 }
 
+export function applyRsvpToSquadSplitter(rsvpDocInput = null, treatMaybeAsOff = false) {
+  const { ageGroup, teams, players } = getAgeGroupContext();
+  const rsvpDoc =
+    rsvpDocInput || getRsvpForContext({ dateStr: appState.selectedDate, ageGroup });
+  if (!rsvpDoc) {
+    alert('No Parent RSVP check-in found for this age group & date yet.');
+    return;
+  }
+  const draft = ensureDraftInitialized();
+  draft.assignments = mergeRsvpIntoSplitterAssignments({
+    currentAssignments: draft.assignments,
+    rsvpDoc,
+    players,
+    teams,
+    treatMaybeAsOff
+  });
+  renderSquadSplitter();
+}
+
 export async function handleQuickAddAgeGroupTeam() {
   const input = document.getElementById('splitterNewTeamInput');
   const { ageGroup } = getAgeGroupContext();
@@ -286,6 +310,38 @@ export function renderSquadSplitter() {
     subtitleEl.innerText = `Date: ${appState.selectedDate} • ${availCount} Available • ${offCount} Off/Away`;
   }
 
+  // 0. Render Age-Group Parent RSVP Check-In Strip (Milestone 20)
+  const rsvpDoc = getRsvpForContext({ dateStr: appState.selectedDate, ageGroup });
+  const rsvpBar = document.getElementById('splitterRsvpBar');
+  if (rsvpBar) {
+    if (rsvpDoc) {
+      const sum = summarizeRsvpResponses(rsvpDoc);
+      rsvpBar.innerHTML = `
+        <div class="flex items-center justify-between gap-2 bg-slate-900/80 border border-emerald-500/35 rounded-lg px-2.5 py-2 text-xs">
+          <div class="min-w-0">
+            <div class="font-bold text-emerald-300 text-[11px]">📲 Parent RSVP (${sum.respondedCount}/${sum.total} replied)</div>
+            <div class="text-[10px] text-slate-300">✅ ${sum.inCount} In · ❓ ${sum.maybeCount} Maybe · ❌ ${sum.outCount} Out</div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" onclick="applyRsvpToSquadSplitter()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[10px] px-2 py-1 rounded shadow" title="Mark RSVP OUT players as Off">
+              ⚡ Apply RSVP
+            </button>
+            <button type="button" onclick="openRsvpManagerModal({ scope: 'ageGroup', ageGroup: '${ageGroup}', dateStr: '${appState.selectedDate}' })" class="bg-slate-700 hover:bg-slate-600 text-emerald-200 font-bold text-[10px] px-2 py-1 rounded">
+              Link
+            </button>
+          </div>
+        </div>`;
+    } else {
+      rsvpBar.innerHTML = `
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <span class="text-[11px] text-slate-400">📲 Collect parent In / Out / Maybe replies first:</span>
+          <button type="button" onclick="openRsvpManagerModal({ scope: 'ageGroup', ageGroup: '${ageGroup}', dateStr: '${appState.selectedDate}' })" class="bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 font-bold text-[10px] px-2.5 py-1 rounded shrink-0">
+            📲 Parent RSVP Link
+          </button>
+        </div>`;
+    }
+  }
+
   // 1. Render Team Summary Cards (with Opposition input & assigned player pills)
   const cardsContainer = document.getElementById('splitterTeamCards');
   if (cardsContainer) {
@@ -350,6 +406,16 @@ export function renderSquadSplitter() {
             ? `<span class="role-pill text-[9px] bg-slate-800 text-emerald-300 px-1 py-0.5 rounded border border-slate-700" data-role="${p.preferredGroup}">${ROLE_TAG[p.preferredGroup]}</span>`
             : '';
 
+        const rsvpEntry = rsvpDoc?.responses?.[p.playerId];
+        const rsvpChip =
+          rsvpEntry?.status === 'IN'
+            ? `<span class="text-[9px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-1 py-0.5 rounded font-bold" title="${(rsvpEntry.note || 'Parent RSVP: IN').replace(/"/g, '&quot;')}">✅</span>`
+            : rsvpEntry?.status === 'OUT'
+            ? `<span class="text-[9px] bg-rose-500/20 text-rose-300 border border-rose-500/40 px-1 py-0.5 rounded font-bold" title="${(rsvpEntry.note || 'Parent RSVP: OUT').replace(/"/g, '&quot;')}">❌</span>`
+            : rsvpEntry?.status === 'MAYBE'
+            ? `<span class="text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1 py-0.5 rounded font-bold" title="${(rsvpEntry.note || 'Parent RSVP: MAYBE').replace(/"/g, '&quot;')}">❓</span>`
+            : '';
+
         const teamBtns = teams
           .map(t => {
             const shortName = t.name.replace(new RegExp(`^${ageGroup}\\s*`, 'i'), '').trim() || t.name;
@@ -375,6 +441,7 @@ export function renderSquadSplitter() {
               <span class="text-xs font-semibold truncate ${
                 isOff ? 'line-through text-slate-500' : 'text-white'
               }">${name}</span>
+              ${rsvpChip}
               ${roleBadge}
             </div>
             <div class="flex items-center gap-1 shrink-0">

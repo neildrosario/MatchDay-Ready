@@ -5,7 +5,7 @@
  * - Swipe Right (dx > +65px) => move back to previous tab on the left (e.g. Splitter -> Pitch)
  */
 
-const MODAL_IDS = ['playerCardModal', 'fixtureModal', 'swapModal', 'eventModal', 'betaImportModal', 'authModal', 'accessGateModal'];
+const MODAL_IDS = ['rsvpManagerModal', 'playerCardModal', 'fixtureModal', 'swapModal', 'eventModal', 'betaImportModal', 'authModal', 'accessGateModal'];
 
 export function resolveSwipeNavigation({
   currentView,
