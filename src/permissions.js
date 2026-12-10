@@ -89,6 +89,34 @@ export function canViewStatsTab(profile) {
   return profile.canViewStats !== false;
 }
 
+/**
+ * Milestone 19: Season Analytics & Coach Exports (OPT-IN — OFF by default unless
+ * explicitly activated by a Club Admin or enabled during initial invite/approval setup).
+ * Club Admins always have access; enabling Development Officer View also grants Analytics.
+ */
+export function canViewAnalyticsTab(profile) {
+  if (!isProfileActive(profile)) return false;
+  if (profile.role === 'admin') return true;
+  return profile.canViewAnalytics === true || profile.canViewDevOfficer === true;
+}
+
+/**
+ * Milestone 19: Club Development Officer View (OPT-IN — consolidates all age groups &
+ * teams across the entire club). OFF by default unless explicitly activated by a Club Admin.
+ */
+export function canViewDevOfficerView(profile) {
+  if (!isProfileActive(profile)) return false;
+  if (profile.role === 'admin') return true;
+  return profile.canViewDevOfficer === true;
+}
+
+/**
+ * True when the user can see the Stats / Analytics section (either standard Stats or opt-in Analytics).
+ */
+export function canAccessStatsOrAnalyticsView(profile) {
+  return canViewStatsTab(profile) || canViewAnalyticsTab(profile);
+}
+
 export function getClubAgeGroups(allClubTeams = []) {
   const set = new Set();
   (allClubTeams || []).forEach(t => {

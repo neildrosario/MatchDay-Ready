@@ -1,10 +1,10 @@
 # MatchDay Ready — Roadmap (Milestones 13+)
 
-Milestones 1–18 are complete and documented in [RELEASE_NOTES.md](./RELEASE_NOTES.md).
+Milestones 1–19 are complete and documented in [RELEASE_NOTES.md](./RELEASE_NOTES.md).
 
 ---
 
-## ✅ Completed Milestones (M13–M18)
+## ✅ Completed Milestones (M13–M19)
 
 ### ✅ Milestone 13 (Phase 1): Access Control, 4-Role RBAC, Invites + Join Code & Firestore Hardening
 - 4-role hierarchy (`admin`, `lead`, `coach`, `viewer`) enforced in [src/permissions.js](./src/permissions.js), UI views, and [firestore.rules](./firestore.rules).
@@ -37,8 +37,12 @@ Milestones 1–18 are complete and documented in [RELEASE_NOTES.md](./RELEASE_NO
 - **Match Scorelines & Results Summary:** Track final scorelines (`Us – Opp` with `W / D / L` badges and 1-tap `⚡ Sync Logged Goals`), live 4-card Season Record KPI strip (`Played`, `W–D–L`, `Goals/GD`, `Upcoming`), enriched inline Match Details accordion, and fixture/scoreline headers on exported Share Sheet PNGs.
 - **Pure Engine & Unit Tests:** Added season/fixture domain engine functions in [src/engine.js](./src/engine.js) and automated test coverage in [tests/seasons-and-fixtures.test.js](./tests/seasons-and-fixtures.test.js).
 
+### ✅ Milestone 19: Opt-In Season Analytics, Coach Exports & Club Development Officer View
+- **Admin-Activated Opt-In Access (`OFF` by default):** Added `canViewAnalytics` and `canViewDevOfficer` flags in [src/permissions.js](./src/permissions.js), [src/db.js](./src/db.js), [src/admin.js](./src/admin.js), and [firestore.rules](./firestore.rules). Both stay **OFF by default** for non-admin staff unless explicitly activated by a Club Admin in Staff directory or checked during initial email invite / join-request approval setup.
+- **Team Season Analytics & Coach Exports ([src/analytics.js](./src/analytics.js)):** Playing-time fairness index & color-coded positional fairness bar chart (`GK`/`DEF`/`MID`/`ATT` + Squad Avg line), under-played alerts (`< 80%`), Top Scorers / Assists / Effort & POTM Stars leaderboards, shareable **Player Season Card PNG** exports, and **CSV / Printable PDF** season reports.
+- **Club Development Officer View:** Consolidates **all age groups & teams within the club** into a single pathway dashboard with natural age-group ordering (`U8` → `U10` → `U12`...), club-wide KPIs (participation, club fairness index, multi-position development %, shared pool), Development Attention alerts, 1-tap team drill-down, club-wide leaderboards, and consolidated Club CSV / PDF reports.
+
 ---
 
-## 🔮 Future Candidates (M19+)
+## 🔮 Future Candidates (M20+)
 - **Matchday Parent RSVP / Availability Check-In:** Shareable availability link (`In / Out / Maybe`) feeding directly into the Squad Splitter and Unavailable lists.
-- **Season Analytics & Coach Exports:** Player season cards, visual playing-time fairness charts, top scorer / POTM leaderboards, and CSV/PDF season reports.

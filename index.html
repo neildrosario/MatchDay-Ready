@@ -494,8 +494,12 @@
       </div>
     </div>
 
-    <!-- VIEW 2: PLAYER DASHBOARD & CLUB ROSTER -->
-    <div id="view-stats" class="hidden pb-12">
+    <!-- VIEW 2: PLAYER DASHBOARD, CLUB ROSTER & OPT-IN SEASON ANALYTICS -->
+    <div id="view-stats" class="hidden pb-12 space-y-3">
+      <!-- Opt-In Sub-Tab Bar (Hidden unless Admin activates Analytics / Development Officer View) -->
+      <div id="statsSubtabBar" class="hidden bg-slate-800 p-1 rounded-lg border border-indigo-500/40 flex gap-1"></div>
+
+      <div id="statsRosterPanel">
       <!-- Add Player & Bulk Paste Squad (Milestone 5C) -->
       <div id="squadRosterEditCard" class="bg-slate-800 p-3 rounded-lg border border-slate-700 mb-3 space-y-2.5">
         <div class="flex justify-between items-center">
@@ -573,6 +577,13 @@
           <tbody id="statsBody" class="divide-y divide-slate-700/60"></tbody>
         </table>
       </div>
+      </div>
+
+      <!-- Opt-In Team Season Analytics Panel (Milestone 19) -->
+      <div id="analyticsTeamPanel" class="hidden space-y-3"></div>
+
+      <!-- Opt-In Club Development Officer Consolidated Panel (Milestone 19) -->
+      <div id="analyticsDevOfficerPanel" class="hidden space-y-3"></div>
     </div>
 
     <!-- VIEW 4: DEDICATED CLUB ADMIN DASHBOARD (Milestone 14) -->
@@ -706,6 +717,21 @@
       <button type="button" id="neoFabToggle" class="neo-fab-toggle" aria-expanded="false" aria-controls="neoFabActions" aria-label="Quick match actions">
         <span class="neo-fab-plus" aria-hidden="true"></span>
       </button>
+    </div>
+  </div>
+
+  <!-- PLAYER SEASON CARD MODAL (Milestone 19) -->
+  <div id="playerCardModal" class="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4 hidden overflow-y-auto">
+    <div class="bg-slate-800 border border-slate-700 w-full max-w-sm rounded-xl p-4 text-white shadow-2xl space-y-3 my-auto">
+      <div class="flex justify-between items-center">
+        <h3 class="font-bold text-emerald-400 text-sm">🪪 Player Season Card</h3>
+        <button type="button" onclick="closePlayerCardModal()" class="text-slate-400 hover:text-white font-bold px-1">✕</button>
+      </div>
+      <div id="playerCardExportTarget"></div>
+      <div class="flex gap-2">
+        <button type="button" onclick="closePlayerCardModal()" class="flex-1 bg-slate-700 hover:bg-slate-600 py-2 rounded-lg font-bold text-xs">Close</button>
+        <button type="button" onclick="downloadPlayerCardPngUI()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg font-bold text-xs shadow">📸 Download PNG</button>
+      </div>
     </div>
   </div>
 

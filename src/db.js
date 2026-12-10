@@ -62,7 +62,12 @@ import {
   classifyAndSortFixtures,
   computeSeasonSummary,
   formatFixtureDateShort,
-  formatFixtureWhatsAppText
+  formatFixtureWhatsAppText,
+  computeFairnessIndex,
+  computeTeamAnalytics,
+  computeClubDevOfficerAnalytics,
+  generateTeamAnalyticsCsv,
+  generateClubDevOfficerCsv
 } from './engine.js';
 
 export {
@@ -95,7 +100,12 @@ export {
   classifyAndSortFixtures,
   computeSeasonSummary,
   formatFixtureDateShort,
-  formatFixtureWhatsAppText
+  formatFixtureWhatsAppText,
+  computeFairnessIndex,
+  computeTeamAnalytics,
+  computeClubDevOfficerAnalytics,
+  generateTeamAnalyticsCsv,
+  generateClubDevOfficerCsv
 };
 
 const LOCAL_CLUB_STORE_KEY = 'matchday_club_store_v3';
@@ -364,7 +374,9 @@ function buildSeededMembershipsForUser(existingProfile) {
         ? [...existingProfile.assignedAgeGroups]
         : [],
       canViewSplitter: existingProfile.canViewSplitter !== false,
-      canViewStats: existingProfile.canViewStats !== false
+      canViewStats: existingProfile.canViewStats !== false,
+      canViewAnalytics: existingProfile.canViewAnalytics === true || existingProfile.canViewDevOfficer === true,
+      canViewDevOfficer: existingProfile.canViewDevOfficer === true
     };
   }
   return base;
@@ -516,7 +528,9 @@ function projectUserForClub(userDoc, clubId) {
     assignedTeamIds: Array.isArray(m.assignedTeamIds) ? m.assignedTeamIds : [],
     assignedAgeGroups: Array.isArray(m.assignedAgeGroups) ? m.assignedAgeGroups : [],
     canViewSplitter: m.canViewSplitter !== false,
-    canViewStats: m.canViewStats !== false
+    canViewStats: m.canViewStats !== false,
+    canViewAnalytics: m.canViewAnalytics === true || m.canViewDevOfficer === true,
+    canViewDevOfficer: m.canViewDevOfficer === true
   };
 }
 
@@ -698,6 +712,8 @@ export async function ensureUserAndClubSeeded(firebaseUser, options = {}) {
     const claimedGroups = Array.isArray(inv.assignedAgeGroups) ? [...inv.assignedAgeGroups] : [];
     const claimedSplitter = claimedRole === 'admin' ? true : inv.canViewSplitter !== false;
     const claimedStats = claimedRole === 'admin' ? true : inv.canViewStats !== false;
+    const claimedDevOfficer = claimedRole === 'admin' ? true : inv.canViewDevOfficer === true;
+    const claimedAnalytics = claimedRole === 'admin' ? true : (inv.canViewAnalytics === true || claimedDevOfficer);
     const newProfile = {
       uid: firebaseUser.uid,
       email: cleanEmail,
@@ -709,6 +725,8 @@ export async function ensureUserAndClubSeeded(firebaseUser, options = {}) {
       assignedAgeGroups: claimedGroups,
       canViewSplitter: claimedSplitter,
       canViewStats: claimedStats,
+      canViewAnalytics: claimedAnalytics,
+      canViewDevOfficer: claimedDevOfficer,
       memberClubIds: [inv.clubId],
       clubMemberships: {
         [inv.clubId]: {
@@ -719,7 +737,9 @@ export async function ensureUserAndClubSeeded(firebaseUser, options = {}) {
           assignedTeamIds: claimedTeams,
           assignedAgeGroups: claimedGroups,
           canViewSplitter: claimedSplitter,
-          canViewStats: claimedStats
+          canViewStats: claimedStats,
+          canViewAnalytics: claimedAnalytics,
+          canViewDevOfficer: claimedDevOfficer
         }
       },
       claimedInviteId: inv.inviteId,
@@ -2134,7 +2154,9 @@ export async function inviteOrPreAuthorizeCoach({
   assignedTeamIds = [],
   assignedAgeGroups = [],
   canViewSplitter = true,
-  canViewStats = true
+  canViewStats = true,
+  canViewAnalytics = false,
+  canViewDevOfficer = false
 }) {
   const cleanEmail = (email || '').trim().toLowerCase();
   if (!cleanEmail) throw new Error('Coach email is required.');
@@ -2163,6 +2185,8 @@ export async function inviteOrPreAuthorizeCoach({
 
   const allowSplitter = safeRole === 'admin' ? true : canViewSplitter !== false;
   const allowStats = safeRole === 'admin' ? true : canViewStats !== false;
+  const allowDevOfficer = safeRole === 'admin' ? true : canViewDevOfficer === true;
+  const allowAnalytics = safeRole === 'admin' ? true : (canViewAnalytics === true || allowDevOfficer);
 
   const inviteDoc = {
     inviteId,
@@ -2175,6 +2199,8 @@ export async function inviteOrPreAuthorizeCoach({
     assignedAgeGroups: cleanAgeGroups,
     canViewSplitter: allowSplitter,
     canViewStats: allowStats,
+    canViewAnalytics: allowAnalytics,
+    canViewDevOfficer: allowDevOfficer,
     status: 'pending',
     invitedBy: appState.userProfile?.uid || appState.currentUser?.uid || 'local_coach_1',
     createdAt: new Date().toISOString()
@@ -2222,7 +2248,9 @@ async function writeClubMemberPatch(uid, memberFieldsPatch) {
     assignedTeamIds: Array.isArray(user.assignedTeamIds) ? [...user.assignedTeamIds] : [],
     assignedAgeGroups: Array.isArray(user.assignedAgeGroups) ? [...user.assignedAgeGroups] : [],
     canViewSplitter: user.canViewSplitter !== false,
-    canViewStats: user.canViewStats !== false
+    canViewStats: user.canViewStats !== false,
+    canViewAnalytics: user.canViewAnalytics === true || user.canViewDevOfficer === true,
+    canViewDevOfficer: user.canViewDevOfficer === true
   };
   const nextClubEntry = {
     ...prevClubEntry,
@@ -2314,9 +2342,27 @@ export async function toggleCoachAgeGroupAssignment(uid, ageGroup) {
 }
 
 export async function toggleCoachFeatureAccess(uid, featureKey) {
-  if (featureKey !== 'canViewSplitter' && featureKey !== 'canViewStats') return;
+  const allowedKeys = ['canViewSplitter', 'canViewStats', 'canViewAnalytics', 'canViewDevOfficer'];
+  if (!allowedKeys.includes(featureKey)) return;
   const user = appState.allClubUsers.find(u => u.uid === uid);
   if (!user) return;
+
+  if (featureKey === 'canViewAnalytics') {
+    const nextVal = !(user.canViewAnalytics === true);
+    const patch = { canViewAnalytics: nextVal };
+    if (!nextVal) patch.canViewDevOfficer = false;
+    await writeClubMemberPatch(uid, patch);
+    return;
+  }
+
+  if (featureKey === 'canViewDevOfficer') {
+    const nextVal = !(user.canViewDevOfficer === true);
+    const patch = { canViewDevOfficer: nextVal };
+    if (nextVal) patch.canViewAnalytics = true;
+    await writeClubMemberPatch(uid, patch);
+    return;
+  }
+
   const currentlyEnabled = user[featureKey] !== false;
   await writeClubMemberPatch(uid, { [featureKey]: !currentlyEnabled });
 }
@@ -2453,7 +2499,9 @@ export async function joinClubWithCode({ joinCode, displayName = '', autoStartSu
     assignedTeamIds: [],
     assignedAgeGroups: [],
     canViewSplitter: true,
-    canViewStats: true
+    canViewStats: true,
+    canViewAnalytics: false,
+    canViewDevOfficer: false
   };
 
   const userRef = doc(db, 'users', firebaseUser.uid);
@@ -2481,6 +2529,8 @@ export async function joinClubWithCode({ joinCode, displayName = '', autoStartSu
       assignedAgeGroups: [],
       canViewSplitter: true,
       canViewStats: true,
+      canViewAnalytics: false,
+      canViewDevOfficer: false,
       joinedViaCode: cleanCode,
       clubMemberships: mergedMemberships,
       memberClubIds: mergedClubIds,
@@ -2500,6 +2550,8 @@ export async function joinClubWithCode({ joinCode, displayName = '', autoStartSu
       assignedAgeGroups: [],
       canViewSplitter: true,
       canViewStats: true,
+      canViewAnalytics: false,
+      canViewDevOfficer: false,
       memberClubIds: [clubId],
       clubMemberships: {
         [clubId]: newMembership
@@ -2721,7 +2773,9 @@ export async function approveJoinRequest({
   assignedTeamIds = [],
   assignedAgeGroups = [],
   canViewSplitter = true,
-  canViewStats = true
+  canViewStats = true,
+  canViewAnalytics = false,
+  canViewDevOfficer = false
 }) {
   const req = appState.allClubJoinRequests.find(r => r.requestId === requestId);
   if (!req) throw new Error('Join request not found.');
@@ -2748,6 +2802,8 @@ export async function approveJoinRequest({
 
   const allowSplitter = safeRole === 'admin' ? true : canViewSplitter !== false;
   const allowStats = safeRole === 'admin' ? true : canViewStats !== false;
+  const allowDevOfficer = safeRole === 'admin' ? true : canViewDevOfficer === true;
+  const allowAnalytics = safeRole === 'admin' ? true : (canViewAnalytics === true || allowDevOfficer);
 
   const clubName = appState.club?.shortName || appState.club?.name || clubId;
   const dedupedTeams = Array.from(new Set(finalTeams));
@@ -2759,7 +2815,9 @@ export async function approveJoinRequest({
     assignedTeamIds: dedupedTeams,
     assignedAgeGroups: finalAgeGroups,
     canViewSplitter: allowSplitter,
-    canViewStats: allowStats
+    canViewStats: allowStats,
+    canViewAnalytics: allowAnalytics,
+    canViewDevOfficer: allowDevOfficer
   };
 
   const newUserDoc = {
@@ -2773,6 +2831,8 @@ export async function approveJoinRequest({
     assignedAgeGroups: finalAgeGroups,
     canViewSplitter: allowSplitter,
     canViewStats: allowStats,
+    canViewAnalytics: allowAnalytics,
+    canViewDevOfficer: allowDevOfficer,
     memberClubIds: [clubId],
     clubMemberships: {
       [clubId]: membershipEntry
@@ -3062,7 +3122,9 @@ export async function switchActiveClub(targetClubId) {
       assignedTeamIds: [],
       assignedAgeGroups: targetClubId === DEFAULT_CLUB_ID ? ['U10'] : [],
       canViewSplitter: true,
-      canViewStats: true
+      canViewStats: true,
+      canViewAnalytics: true,
+      canViewDevOfficer: true
     };
   }
 
@@ -3081,6 +3143,8 @@ export async function switchActiveClub(targetClubId) {
     assignedAgeGroups: Array.isArray(target.assignedAgeGroups) ? [...target.assignedAgeGroups] : [],
     canViewSplitter: target.canViewSplitter !== false,
     canViewStats: target.canViewStats !== false,
+    canViewAnalytics: target.canViewAnalytics === true || target.canViewDevOfficer === true,
+    canViewDevOfficer: target.canViewDevOfficer === true,
     updatedAt: new Date().toISOString()
   };
 
@@ -3126,6 +3190,8 @@ export async function claimAdditionalInvite(inviteId) {
   const claimedGroups = Array.isArray(inv.assignedAgeGroups) ? [...inv.assignedAgeGroups] : [];
   const claimedSplitter = claimedRole === 'admin' ? true : inv.canViewSplitter !== false;
   const claimedStats = claimedRole === 'admin' ? true : inv.canViewStats !== false;
+  const claimedDevOfficer = claimedRole === 'admin' ? true : inv.canViewDevOfficer === true;
+  const claimedAnalytics = claimedRole === 'admin' ? true : (inv.canViewAnalytics === true || claimedDevOfficer);
   const newEntry = {
     clubId: inv.clubId,
     clubName: inv.clubName || inv.clubId,
@@ -3134,7 +3200,9 @@ export async function claimAdditionalInvite(inviteId) {
     assignedTeamIds: claimedTeams,
     assignedAgeGroups: claimedGroups,
     canViewSplitter: claimedSplitter,
-    canViewStats: claimedStats
+    canViewStats: claimedStats,
+    canViewAnalytics: claimedAnalytics,
+    canViewDevOfficer: claimedDevOfficer
   };
 
   const mergedMemberships = {
@@ -3153,6 +3221,8 @@ export async function claimAdditionalInvite(inviteId) {
     assignedAgeGroups: claimedGroups,
     canViewSplitter: claimedSplitter,
     canViewStats: claimedStats,
+    canViewAnalytics: claimedAnalytics,
+    canViewDevOfficer: claimedDevOfficer,
     claimedInviteId: inv.inviteId,
     clubMemberships: mergedMemberships,
     memberClubIds: mergedClubIds,

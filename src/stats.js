@@ -37,6 +37,7 @@ import {
   importLegacyPrototypeData
 } from './db.js';
 import { computePlayerStats } from './engine.js';
+import { renderStatsAnalyticsShell } from './analytics.js';
 import {
   isClubAdmin,
   canEditTeam,
@@ -239,6 +240,7 @@ export function renderStats() {
 
   renderSharedRosterManager();
   renderAdminCoachesPanel();
+  renderStatsAnalyticsShell();
 }
 
 export function renderSharedRosterManager() {

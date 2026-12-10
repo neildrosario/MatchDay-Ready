@@ -36,6 +36,8 @@ import {
   isPlatformOwnerAdmin,
   canViewSplitterTab,
   canViewStatsTab,
+  canViewAnalyticsTab,
+  canAccessStatsOrAnalyticsView,
   getClubAgeGroups,
   getRoleMeta
 } from './permissions.js';
@@ -87,7 +89,14 @@ export function renderAdminNavBadge() {
     navSplitter.classList.toggle('hidden', !canViewSplitterTab(activeProfile));
   }
   if (navStats) {
-    navStats.classList.toggle('hidden', !canViewStatsTab(activeProfile));
+    const canSeeStatsArea = canAccessStatsOrAnalyticsView(activeProfile);
+    navStats.classList.toggle('hidden', !canSeeStatsArea);
+    if (canSeeStatsArea) {
+      const onlyAnalytics = !canViewStatsTab(activeProfile) && canViewAnalyticsTab(activeProfile);
+      navStats.innerHTML = onlyAnalytics
+        ? `<span class="text-base leading-none">📈</span><span>Analytics</span>`
+        : `<span class="text-base leading-none">📊</span><span>Stats</span>`;
+    }
   }
   if (clubSettingsAccordion) {
     clubSettingsAccordion.classList.toggle('hidden', !isAdmin);
@@ -572,6 +581,14 @@ function renderPeopleSection(container, { teams, users, pendingInvites, pendingR
                       <input type="checkbox" checked class="req-stats-cb-${escapeHtml(r.requestId)} rounded bg-slate-800 border-slate-600 text-emerald-500">
                       <span>📊 Stats</span>
                     </label>
+                    <label class="flex items-center gap-1 text-[10px] bg-slate-900 px-1.5 py-0.5 rounded border border-indigo-700/60 cursor-pointer" title="Opt-in: off by default unless checked">
+                      <input type="checkbox" class="req-analytics-cb-${escapeHtml(r.requestId)} rounded bg-slate-800 border-slate-600 text-indigo-500">
+                      <span class="text-indigo-300">📈 Analytics</span>
+                    </label>
+                    <label class="flex items-center gap-1 text-[10px] bg-slate-900 px-1.5 py-0.5 rounded border border-amber-700/60 cursor-pointer" title="Opt-in: consolidates all club age groups">
+                      <input type="checkbox" class="req-devofficer-cb-${escapeHtml(r.requestId)} rounded bg-slate-800 border-slate-600 text-amber-500">
+                      <span class="text-amber-300">🎓 Dev Officer</span>
+                    </label>
                   </div>
                   <div class="flex gap-1.5 pt-1">
                     <button data-admin-approve="${escapeHtml(r.requestId)}" class="admin-approve-btn flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] py-1.5 rounded">✓ Approve Access</button>
@@ -598,6 +615,8 @@ function renderPeopleSection(container, { teams, users, pendingInvites, pendingR
             const restrictedTabs = [];
             if (inv.role !== 'admin' && inv.canViewSplitter === false) restrictedTabs.push('No Splitter');
             if (inv.role !== 'admin' && inv.canViewStats === false) restrictedTabs.push('No Stats');
+            if (inv.role !== 'admin' && inv.canViewDevOfficer === true) restrictedTabs.push('🎓 Dev Officer');
+            else if (inv.role !== 'admin' && inv.canViewAnalytics === true) restrictedTabs.push('📈 Analytics');
             const tabNote = restrictedTabs.length > 0 ? ` • ${restrictedTabs.join(', ')}` : '';
             return `
               <div class="flex items-center justify-between gap-2 bg-slate-900/80 px-2.5 py-2 rounded border border-slate-700 text-xs">
@@ -719,8 +738,24 @@ function renderPeopleSection(container, { teams, users, pendingInvites, pendingR
                            }">
                            ${u.canViewStats !== false ? '✓ ' : '✕ '}📊 Stats
                          </button>
+                         <button data-adm-feat-uid="${escapeHtml(u.uid)}" data-adm-feat-key="canViewAnalytics"
+                           class="adm-feat-pill px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                             u.canViewAnalytics === true || u.canViewDevOfficer === true
+                               ? 'bg-indigo-600/30 border-indigo-400/70 text-indigo-200'
+                               : 'bg-slate-800 border-slate-700 text-slate-400'
+                           }" title="Admin opt-in: Season Analytics & Exports (off by default)">
+                           ${u.canViewAnalytics === true || u.canViewDevOfficer === true ? '✓ ' : '+ '}📈 Analytics
+                         </button>
+                         <button data-adm-feat-uid="${escapeHtml(u.uid)}" data-adm-feat-key="canViewDevOfficer"
+                           class="adm-feat-pill px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                             u.canViewDevOfficer === true
+                               ? 'bg-amber-600/30 border-amber-400/70 text-amber-200'
+                               : 'bg-slate-800 border-slate-700 text-slate-400'
+                           }" title="Admin opt-in: Club Development Officer consolidated all-ages view (off by default)">
+                           ${u.canViewDevOfficer === true ? '✓ ' : '+ '}🎓 Dev Officer
+                         </button>
                        </div>`
-                    : `<div class="text-[10px] text-purple-300/80 pt-1 border-t border-slate-800">Full access across all ${teams.length} club teams &amp; tabs</div>`
+                    : `<div class="text-[10px] text-purple-300/80 pt-1 border-t border-slate-800">Full access across all ${teams.length} club teams, Analytics &amp; Dev Officer View</div>`
                 }
               </div>
             `;
@@ -816,7 +851,7 @@ function renderPeopleSection(container, { teams, users, pendingInvites, pendingR
           : ''
       }
       <div>
-        <div class="text-[10px] text-slate-400 mb-1">Feature Visibility (Defaults On for All Coaches):</div>
+        <div class="text-[10px] text-slate-400 mb-1">Standard Tabs (Default On):</div>
         <div class="flex flex-wrap gap-2">
           <label class="flex items-center gap-1.5 text-[11px] bg-slate-900 px-2.5 py-1 rounded border border-slate-700 cursor-pointer">
             <input type="checkbox" id="admInvCanViewSplitter" checked class="rounded bg-slate-800 border-slate-600 text-emerald-500">
@@ -825,6 +860,19 @@ function renderPeopleSection(container, { teams, users, pendingInvites, pendingR
           <label class="flex items-center gap-1.5 text-[11px] bg-slate-900 px-2.5 py-1 rounded border border-slate-700 cursor-pointer">
             <input type="checkbox" id="admInvCanViewStats" checked class="rounded bg-slate-800 border-slate-600 text-emerald-500">
             <span>📊 Show Squad &amp; Stats</span>
+          </label>
+        </div>
+      </div>
+      <div>
+        <div class="text-[10px] text-indigo-300 mb-1">Admin-Activated Add-Ons (Default Off unless checked here):</div>
+        <div class="flex flex-wrap gap-2">
+          <label class="flex items-center gap-1.5 text-[11px] bg-slate-900 px-2.5 py-1 rounded border border-indigo-600/50 cursor-pointer">
+            <input type="checkbox" id="admInvCanViewAnalytics" class="rounded bg-slate-800 border-slate-600 text-indigo-500">
+            <span class="text-indigo-200">📈 Season Analytics &amp; Exports</span>
+          </label>
+          <label class="flex items-center gap-1.5 text-[11px] bg-slate-900 px-2.5 py-1 rounded border border-amber-600/50 cursor-pointer">
+            <input type="checkbox" id="admInvCanViewDevOfficer" class="rounded bg-slate-800 border-slate-600 text-amber-500">
+            <span class="text-amber-200">🎓 Development Officer View (All Club Ages)</span>
           </label>
         </div>
       </div>
@@ -897,6 +945,9 @@ function renderPeopleSection(container, { teams, users, pendingInvites, pendingR
       );
       const canViewSplitter = container.querySelector(`.req-splitter-cb-${CSS.escape(reqId)}`)?.checked !== false;
       const canViewStats = container.querySelector(`.req-stats-cb-${CSS.escape(reqId)}`)?.checked !== false;
+      const canViewDevOfficer = Boolean(container.querySelector(`.req-devofficer-cb-${CSS.escape(reqId)}`)?.checked);
+      const canViewAnalytics =
+        Boolean(container.querySelector(`.req-analytics-cb-${CSS.escape(reqId)}`)?.checked) || canViewDevOfficer;
 
       const fallbackTeams = checkedTeams.length > 0 ? checkedTeams : [appState.selectedTeamId].filter(Boolean);
       const fallbackAgs = checkedAgs.length > 0 ? checkedAgs : [getSelectedTeam()?.ageGroup].filter(Boolean);
@@ -908,7 +959,9 @@ function renderPeopleSection(container, { teams, users, pendingInvites, pendingR
           assignedTeamIds: role === 'coach' || role === 'viewer' ? fallbackTeams : checkedTeams,
           assignedAgeGroups: role === 'lead' ? fallbackAgs : [],
           canViewSplitter,
-          canViewStats
+          canViewStats,
+          canViewAnalytics,
+          canViewDevOfficer
         });
         alert(`✅ Approved as ${getRoleMeta(role).label}! Their phone will unlock automatically.`);
       } catch (e) {
@@ -926,6 +979,15 @@ function renderPeopleSection(container, { teams, users, pendingInvites, pendingR
     });
   });
 
+  // Auto-check Analytics when Development Officer View is checked in Invite composer
+  const invDevOfficerCb = container.querySelector('#admInvCanViewDevOfficer');
+  const invAnalyticsCb = container.querySelector('#admInvCanViewAnalytics');
+  invDevOfficerCb?.addEventListener('change', () => {
+    if (invDevOfficerCb.checked && invAnalyticsCb) {
+      invAnalyticsCb.checked = true;
+    }
+  });
+
   // Bind Send Invite
   container.querySelector('#admSendInviteBtn')?.addEventListener('click', async () => {
     const displayName = container.querySelector('#admInvName')?.value.trim() || '';
@@ -937,6 +999,8 @@ function renderPeopleSection(container, { teams, users, pendingInvites, pendingR
     const assignedAgeGroups = Array.from(container.querySelectorAll('.adm-inv-ag-cb:checked')).map(cb => cb.value);
     const canViewSplitter = container.querySelector('#admInvCanViewSplitter')?.checked !== false;
     const canViewStats = container.querySelector('#admInvCanViewStats')?.checked !== false;
+    const canViewDevOfficer = Boolean(container.querySelector('#admInvCanViewDevOfficer')?.checked);
+    const canViewAnalytics = Boolean(container.querySelector('#admInvCanViewAnalytics')?.checked) || canViewDevOfficer;
 
     if (role === 'lead' && assignedAgeGroups.length === 0 && ageGroups.length > 0) {
       assignedAgeGroups.push(getSelectedTeam()?.ageGroup || ageGroups[0]);
@@ -950,7 +1014,9 @@ function renderPeopleSection(container, { teams, users, pendingInvites, pendingR
         assignedTeamIds,
         assignedAgeGroups,
         canViewSplitter,
-        canViewStats
+        canViewStats,
+        canViewAnalytics,
+        canViewDevOfficer
       });
       alert(`✅ Invite ready for ${inv.displayName} (${inv.email}) as ${getRoleMeta(inv.role).label}!`);
     } catch (e) {

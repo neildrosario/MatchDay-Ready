@@ -1196,3 +1196,674 @@ export function formatFixtureWhatsAppText({
   });
   return `${header}\n\n${lines.join('\n')}`;
 }
+
+// ============================================================================
+// Milestone 19: Season Analytics, Club Development Officer View & CSV Exports
+// ============================================================================
+
+/**
+ * Computes a 0–100 Playing-Time Fairness Index from an array of active player minutes.
+ * 100 = perfectly equal playing time across active players.
+ */
+export function computeFairnessIndex(minutesList = []) {
+  const active = (minutesList || []).filter(m => Number.isFinite(m) && m > 0);
+  if (active.length < 2) return 100;
+  const avg = active.reduce((sum, m) => sum + m, 0) / active.length;
+  if (avg <= 0) return 100;
+  const mad = active.reduce((sum, m) => sum + Math.abs(m - avg), 0) / active.length;
+  return Math.max(0, Math.min(100, Math.round(100 * (1 - mad / avg))));
+}
+
+function resolvePlayerName(player) {
+  if (!player) return '';
+  if (typeof player === 'string') return player;
+  if (player.displayName) return player.displayName;
+  const last = player.lastName ? ` ${player.lastName.trim()}` : '';
+  return `${player.firstName || ''}${last}`.trim();
+}
+
+/**
+ * Computes comprehensive Season Analytics for a single team:
+ * - Player season cards (minutes, fairness %, position breakdown, events)
+ * - Playing-time fairness score & under-played player flags
+ * - Top Scorers, Top Assists, Top Effort/POTM Stars, and Most Minutes leaderboards
+ */
+export function computeTeamAnalytics({
+  team = {},
+  players = [],
+  matches = {},
+  lineupsByMatch = {},
+  seasons = [],
+  activeSeasonId = '',
+  seasonId = 'ALL',
+  todayStr = new Date().toISOString().slice(0, 10)
+} = {}) {
+  const teamId = team.teamId || '';
+  const teamPlayers = (players || []).filter(
+    p =>
+      p &&
+      (p.primaryTeamId === teamId ||
+        (Array.isArray(p.allowedTeamIds) && p.allowedTeamIds.includes(teamId)))
+  );
+
+  const classified = classifyAndSortFixtures({
+    matches,
+    lineupsByMatch,
+    teamId,
+    seasonId,
+    seasons,
+    activeSeasonId,
+    todayStr
+  });
+
+  const seasonRecord = computeSeasonSummary(classified.all);
+  const seasonMatchesMap = {};
+  const matchIds = [];
+  classified.all.forEach(m => {
+    if (m.status === 'cancelled' || m.status === 'postponed') return;
+    seasonMatchesMap[m.matchId] = m;
+    matchIds.push(m.matchId);
+  });
+
+  const rawStats = computePlayerStats({
+    roster: teamPlayers.map(p => ({ name: resolvePlayerName(p), playerObj: p })),
+    matchIds,
+    matchesMap: seasonMatchesMap,
+    lineupsByMatch,
+    fallbackMatch: {
+      formation: team.defaultFormation || '7v7',
+      qtrMins: team.defaultQtrMins || 12,
+      periodCount: team.defaultPeriods || 4
+    },
+    defaultQtrMins: team.defaultQtrMins || 12
+  });
+
+  // Count distinct match appearances per player
+  const appearancesByName = {};
+  matchIds.forEach(mId => {
+    const singleStats = computePlayerStats({
+      roster: [],
+      matchIds: [mId],
+      matchesMap: seasonMatchesMap,
+      lineupsByMatch,
+      defaultQtrMins: team.defaultQtrMins || 12
+    });
+    Object.entries(singleStats).forEach(([pName, s]) => {
+      if (s.TOTAL > 0) {
+        appearancesByName[pName] = (appearancesByName[pName] || 0) + 1;
+      }
+    });
+  });
+
+  const entries = Object.entries(rawStats);
+  const activeMinutes = entries.map(([, s]) => s.TOTAL).filter(m => m > 0);
+  const totalTeamMins = activeMinutes.reduce((sum, m) => sum + m, 0);
+  const avgMinsPerPlayer =
+    activeMinutes.length > 0 ? Number((totalTeamMins / activeMinutes.length).toFixed(1)) : 0;
+  const minMins = activeMinutes.length > 0 ? Math.min(...activeMinutes) : 0;
+  const maxMins = activeMinutes.length > 0 ? Math.max(...activeMinutes) : 0;
+  const fairnessScore = computeFairnessIndex(activeMinutes);
+
+  const playerCards = entries
+    .map(([name, s]) => {
+      const pObj = s.playerObj || null;
+      const totalMins = Number((s.TOTAL || 0).toFixed(1));
+      const matchesAppeared = appearancesByName[name] || 0;
+      const avgMinsPerMatch =
+        matchesAppeared > 0 ? Number((totalMins / matchesAppeared).toFixed(1)) : 0;
+      const posDiversityCount = ['GK', 'DEF', 'MID', 'ATT'].filter(z => (s[z] || 0) > 0).length;
+      const fairnessPct =
+        totalMins > 0 && avgMinsPerPlayer > 0
+          ? Math.round((totalMins / avgMinsPerPlayer) * 100)
+          : 0;
+      const fairnessDeltaMins =
+        totalMins > 0 && avgMinsPerPlayer > 0
+          ? Number((totalMins - avgMinsPerPlayer).toFixed(1))
+          : 0;
+      const fairnessTier =
+        totalMins <= 0
+          ? 'unplayed'
+          : fairnessPct < 80
+          ? 'under'
+          : fairnessPct > 120
+          ? 'high'
+          : 'balanced';
+
+      return {
+        playerId: pObj?.playerId || `anon_${name.toLowerCase().replace(/[^a-z0-9]/g, '_')}`,
+        name,
+        teamId,
+        teamName: team.name || teamId,
+        ageGroup: pObj?.ageGroup || team.ageGroup || '',
+        primaryTeamId: pObj?.primaryTeamId || teamId,
+        preferredGroup: pObj?.preferredGroup || 'ANY',
+        isShared: Boolean(pObj && Array.isArray(pObj.allowedTeamIds) && pObj.allowedTeamIds.length > 1),
+        matchesAppeared,
+        totalMins,
+        avgMinsPerMatch,
+        GK: Number((s.GK || 0).toFixed(1)),
+        DEF: Number((s.DEF || 0).toFixed(1)),
+        MID: Number((s.MID || 0).toFixed(1)),
+        ATT: Number((s.ATT || 0).toFixed(1)),
+        posDiversityCount,
+        GOALS: s.GOALS || 0,
+        ASSISTS: s.ASSISTS || 0,
+        STARS: s.STARS || 0,
+        YELLOWS: s.YELLOWS || 0,
+        REDS: s.REDS || 0,
+        goalContributions: (s.GOALS || 0) + (s.ASSISTS || 0),
+        fairnessPct,
+        fairnessDeltaMins,
+        fairnessTier
+      };
+    })
+    .sort((a, b) => b.totalMins - a.totalMins || a.name.localeCompare(b.name));
+
+  const activeCards = playerCards.filter(p => p.totalMins > 0);
+  const underPlayedPlayers = activeCards
+    .filter(p => p.fairnessTier === 'under')
+    .sort((a, b) => a.fairnessPct - b.fairnessPct);
+  const multiPosCount = activeCards.filter(p => p.posDiversityCount >= 2).length;
+  const multiPosPct =
+    activeCards.length > 0 ? Math.round((multiPosCount / activeCards.length) * 100) : 0;
+  const gkCoverageCount = playerCards.filter(p => p.preferredGroup === 'GK' || p.GK > 0).length;
+
+  const totalGoals = playerCards.reduce((sum, p) => sum + p.GOALS, 0);
+  const totalAssists = playerCards.reduce((sum, p) => sum + p.ASSISTS, 0);
+  const totalStars = playerCards.reduce((sum, p) => sum + p.STARS, 0);
+
+  const squadSize = teamPlayers.length || playerCards.length;
+  const activePlayersCount = activeCards.length;
+  const participationRatePct =
+    squadSize > 0 ? Math.min(100, Math.round((activePlayersCount / squadSize) * 100)) : 0;
+
+  const leaderboards = {
+    topScorers: [...playerCards]
+      .filter(p => p.GOALS > 0)
+      .sort((a, b) => b.GOALS - a.GOALS || b.ASSISTS - a.ASSISTS || a.name.localeCompare(b.name)),
+    topAssists: [...playerCards]
+      .filter(p => p.ASSISTS > 0)
+      .sort((a, b) => b.ASSISTS - a.ASSISTS || b.GOALS - a.GOALS || a.name.localeCompare(b.name)),
+    topStars: [...playerCards]
+      .filter(p => p.STARS > 0)
+      .sort((a, b) => b.STARS - a.STARS || b.totalMins - a.totalMins || a.name.localeCompare(b.name)),
+    mostMinutes: [...activeCards].sort((a, b) => b.totalMins - a.totalMins || a.name.localeCompare(b.name))
+  };
+
+  return {
+    team,
+    playerCards,
+    underPlayedPlayers,
+    leaderboards,
+    summary: {
+      squadSize,
+      activePlayersCount,
+      participationRatePct,
+      matchesPlayed: seasonRecord.played,
+      upcomingCount: seasonRecord.upcomingCount,
+      totalTeamMins: Number(totalTeamMins.toFixed(1)),
+      avgMinsPerPlayer,
+      minMins: Number(minMins.toFixed(1)),
+      maxMins: Number(maxMins.toFixed(1)),
+      fairnessScore,
+      multiPosPct,
+      gkCoverageCount,
+      underPlayedCount: underPlayedPlayers.length,
+      totalGoals,
+      totalAssists,
+      totalStars,
+      seasonRecord
+    }
+  };
+}
+
+/**
+ * Milestone 19: Club Development Officer Consolidated Analytics.
+ * Aggregates ALL age groups and ALL teams within the club for the selected season.
+ */
+export function computeClubDevOfficerAnalytics({
+  teams = [],
+  players = [],
+  matches = {},
+  lineupsByMatch = {},
+  seasons = [],
+  activeSeasonId = '',
+  seasonId = 'ALL',
+  todayStr = new Date().toISOString().slice(0, 10)
+} = {}) {
+  const sortedTeams = [...(teams || [])].sort((a, b) => {
+    const agCmp = (a.ageGroup || '').localeCompare(b.ageGroup || '', undefined, { numeric: true });
+    if (agCmp !== 0) return agCmp;
+    return (a.name || '').localeCompare(b.name || '');
+  });
+
+  const teamAnalyticsMap = {};
+  sortedTeams.forEach(t => {
+    teamAnalyticsMap[t.teamId] = computeTeamAnalytics({
+      team: t,
+      players,
+      matches,
+      lineupsByMatch,
+      seasons,
+      activeSeasonId,
+      seasonId,
+      todayStr
+    });
+  });
+
+  // Group teams by natural age group (U7, U8, U9, U10, U12...)
+  const ageGroupSet = new Set();
+  sortedTeams.forEach(t => ageGroupSet.add((t.ageGroup || 'Unassigned').trim() || 'Unassigned'));
+  (players || []).forEach(p => {
+    if (p && p.ageGroup) ageGroupSet.add(p.ageGroup.trim());
+  });
+  const sortedAgeGroups = Array.from(ageGroupSet).sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true })
+  );
+
+  const clubActivePlayerKeyMap = new Map();
+  const clubLeaderboardRows = new Map();
+  const attentionAlerts = [];
+
+  const ageGroups = sortedAgeGroups.map(ag => {
+    const agTeams = sortedTeams.filter(t => ((t.ageGroup || 'Unassigned').trim() || 'Unassigned') === ag);
+    const agRegisteredPlayers = (players || []).filter(p => p && (p.ageGroup || '').trim() === ag);
+    const sharedPlayersCount = agRegisteredPlayers.filter(
+      p => Array.isArray(p.allowedTeamIds) && p.allowedTeamIds.length > 1
+    ).length;
+
+    // Deduplicate players across sibling teams in this age group (shared players may play for 2 teams)
+    const agPlayerAgg = new Map();
+    const teamSummaries = [];
+    let matchesPlayed = 0;
+    let upcomingCount = 0;
+    let wins = 0;
+    let draws = 0;
+    let losses = 0;
+    let goalsFor = 0;
+    let goalsAgainst = 0;
+    let totalGoals = 0;
+    let totalAssists = 0;
+    let totalStars = 0;
+    let underPlayedCount = 0;
+    const teamFairnessScores = [];
+
+    agTeams.forEach(t => {
+      const ta = teamAnalyticsMap[t.teamId];
+      const s = ta.summary;
+      const rec = s.seasonRecord;
+      matchesPlayed += s.matchesPlayed;
+      upcomingCount += s.upcomingCount;
+      wins += rec.wins;
+      draws += rec.draws;
+      losses += rec.losses;
+      goalsFor += rec.goalsFor;
+      goalsAgainst += rec.goalsAgainst;
+      totalGoals += s.totalGoals;
+      totalAssists += s.totalAssists;
+      totalStars += s.totalStars;
+      underPlayedCount += s.underPlayedCount;
+
+      if (s.activePlayersCount >= 2 && s.matchesPlayed > 0) {
+        teamFairnessScores.push(s.fairnessScore);
+      }
+
+      if (s.matchesPlayed > 0 && s.fairnessScore < 75) {
+        attentionAlerts.push({
+          severity: 'high',
+          ageGroup: ag,
+          teamId: t.teamId,
+          teamName: t.name,
+          title: `${t.name} fairness index is ${s.fairnessScore}%`,
+          detail: `${s.underPlayedCount} player(s) below 80% of squad avg (${s.avgMinsPerPlayer}m).`
+        });
+      } else if (s.matchesPlayed > 0 && s.underPlayedCount > 0) {
+        const names = ta.underPlayedPlayers
+          .slice(0, 3)
+          .map(p => `${p.name} (${p.fairnessPct}%)`)
+          .join(', ');
+        attentionAlerts.push({
+          severity: 'medium',
+          ageGroup: ag,
+          teamId: t.teamId,
+          teamName: t.name,
+          title: `${t.name}: ${s.underPlayedCount} under-played player(s)`,
+          detail: names
+        });
+      }
+
+      teamSummaries.push({
+        teamId: t.teamId,
+        teamName: t.name,
+        ageGroup: ag,
+        format: t.defaultFormation || '7v7',
+        squadSize: s.squadSize,
+        activePlayersCount: s.activePlayersCount,
+        participationRatePct: s.participationRatePct,
+        matchesPlayed: s.matchesPlayed,
+        upcomingCount: s.upcomingCount,
+        wins: rec.wins,
+        draws: rec.draws,
+        losses: rec.losses,
+        goalsFor: rec.goalsFor,
+        goalsAgainst: rec.goalsAgainst,
+        avgMinsPerPlayer: s.avgMinsPerPlayer,
+        fairnessScore: s.fairnessScore,
+        underPlayedCount: s.underPlayedCount,
+        multiPosPct: s.multiPosPct
+      });
+
+      ta.playerCards.forEach(card => {
+        const key = card.playerId || card.name;
+        const prev = agPlayerAgg.get(key) || {
+          playerId: key,
+          name: card.name,
+          ageGroup: ag,
+          teamNames: new Set(),
+          preferredGroup: card.preferredGroup,
+          totalMins: 0,
+          GK: 0,
+          DEF: 0,
+          MID: 0,
+          ATT: 0,
+          GOALS: 0,
+          ASSISTS: 0,
+          STARS: 0
+        };
+        if (card.totalMins > 0 || card.primaryTeamId === t.teamId) {
+          prev.teamNames.add(t.name);
+        }
+        prev.totalMins += card.totalMins;
+        prev.GK += card.GK;
+        prev.DEF += card.DEF;
+        prev.MID += card.MID;
+        prev.ATT += card.ATT;
+        prev.GOALS += card.GOALS;
+        prev.ASSISTS += card.ASSISTS;
+        prev.STARS += card.STARS;
+        agPlayerAgg.set(key, prev);
+
+        // Also aggregate at club level
+        const cPrev = clubLeaderboardRows.get(key) || {
+          playerId: key,
+          name: card.name,
+          ageGroup: ag,
+          teamNames: new Set(),
+          totalMins: 0,
+          GOALS: 0,
+          ASSISTS: 0,
+          STARS: 0
+        };
+        if (card.totalMins > 0 || card.primaryTeamId === t.teamId) {
+          cPrev.teamNames.add(t.name);
+        }
+        cPrev.totalMins += card.totalMins;
+        cPrev.GOALS += card.GOALS;
+        cPrev.ASSISTS += card.ASSISTS;
+        cPrev.STARS += card.STARS;
+        clubLeaderboardRows.set(key, cPrev);
+      });
+    });
+
+    const agPlayersAll = Array.from(agPlayerAgg.values());
+    const agActivePlayers = agPlayersAll.filter(p => p.totalMins > 0);
+    agActivePlayers.forEach(p => {
+      clubActivePlayerKeyMap.set(p.playerId, p);
+    });
+
+    const registeredCount = agRegisteredPlayers.length || agPlayersAll.length;
+    const activeCount = agActivePlayers.length;
+    const participationRatePct =
+      registeredCount > 0 ? Math.min(100, Math.round((activeCount / registeredCount) * 100)) : 0;
+
+    if (registeredCount > 0 && matchesPlayed > 0 && participationRatePct < 70) {
+      attentionAlerts.push({
+        severity: 'medium',
+        ageGroup: ag,
+        teamId: '',
+        teamName: ag,
+        title: `${ag} participation rate is ${participationRatePct}%`,
+        detail: `${activeCount} of ${registeredCount} registered players have logged match minutes.`
+      });
+    }
+
+    const totalAgMins = agActivePlayers.reduce((sum, p) => sum + p.totalMins, 0);
+    const avgMinsPerPlayer =
+      activeCount > 0 ? Number((totalAgMins / activeCount).toFixed(1)) : 0;
+    const fairnessScore =
+      teamFairnessScores.length > 0
+        ? Math.round(teamFairnessScores.reduce((a, b) => a + b, 0) / teamFairnessScores.length)
+        : computeFairnessIndex(agActivePlayers.map(p => p.totalMins));
+    const multiPosCount = agActivePlayers.filter(
+      p => ['GK', 'DEF', 'MID', 'ATT'].filter(z => p[z] > 0).length >= 2
+    ).length;
+    const multiPosPct = activeCount > 0 ? Math.round((multiPosCount / activeCount) * 100) : 0;
+    const gkCoverageCount = agPlayersAll.filter(p => p.preferredGroup === 'GK' || p.GK > 0).length;
+
+    return {
+      ageGroup: ag,
+      teamsCount: agTeams.length,
+      teamNames: agTeams.map(t => t.name),
+      registeredPlayers: registeredCount,
+      activePlayers: activeCount,
+      participationRatePct,
+      sharedPlayersCount,
+      matchesPlayed,
+      upcomingCount,
+      wins,
+      draws,
+      losses,
+      goalsFor,
+      goalsAgainst,
+      goalDiff: goalsFor - goalsAgainst,
+      totalPlayerMins: Number(totalAgMins.toFixed(1)),
+      avgMinsPerPlayer,
+      fairnessScore,
+      multiPosPct,
+      gkCoverageCount,
+      underPlayedCount,
+      totalGoals,
+      totalAssists,
+      totalStars,
+      teamSummaries
+    };
+  });
+
+  const allClubActive = Array.from(clubActivePlayerKeyMap.values());
+  const registeredPlayers = (players || []).length || clubLeaderboardRows.size;
+  const activePlayers = allClubActive.length;
+  const participationRatePct =
+    registeredPlayers > 0 ? Math.min(100, Math.round((activePlayers / registeredPlayers) * 100)) : 0;
+  const sharedPlayersCount = (players || []).filter(
+    p => p && Array.isArray(p.allowedTeamIds) && p.allowedTeamIds.length > 1
+  ).length;
+  const totalPlayerMins = Number(
+    allClubActive.reduce((sum, p) => sum + p.totalMins, 0).toFixed(1)
+  );
+  const avgMinsPerPlayer =
+    activePlayers > 0 ? Number((totalPlayerMins / activePlayers).toFixed(1)) : 0;
+
+  const activeTeamScores = ageGroups
+    .flatMap(g => g.teamSummaries)
+    .filter(t => t.matchesPlayed > 0 && t.activePlayersCount >= 2)
+    .map(t => t.fairnessScore);
+  const clubFairnessScore =
+    activeTeamScores.length > 0
+      ? Math.round(activeTeamScores.reduce((a, b) => a + b, 0) / activeTeamScores.length)
+      : 100;
+
+  const multiPosTotal = allClubActive.filter(
+    p => ['GK', 'DEF', 'MID', 'ATT'].filter(z => p[z] > 0).length >= 2
+  ).length;
+  const multiPosPct = activePlayers > 0 ? Math.round((multiPosTotal / activePlayers) * 100) : 0;
+
+  const matchesPlayed = ageGroups.reduce((s, g) => s + g.matchesPlayed, 0);
+  const upcomingCount = ageGroups.reduce((s, g) => s + g.upcomingCount, 0);
+  const wins = ageGroups.reduce((s, g) => s + g.wins, 0);
+  const draws = ageGroups.reduce((s, g) => s + g.draws, 0);
+  const losses = ageGroups.reduce((s, g) => s + g.losses, 0);
+  const goalsFor = ageGroups.reduce((s, g) => s + g.goalsFor, 0);
+  const goalsAgainst = ageGroups.reduce((s, g) => s + g.goalsAgainst, 0);
+  const totalGoals = ageGroups.reduce((s, g) => s + g.totalGoals, 0);
+  const totalAssists = ageGroups.reduce((s, g) => s + g.totalAssists, 0);
+  const totalStars = ageGroups.reduce((s, g) => s + g.totalStars, 0);
+  const underPlayedTotal = ageGroups.reduce((s, g) => s + g.underPlayedCount, 0);
+
+  const leaderboardArr = Array.from(clubLeaderboardRows.values()).map(p => ({
+    ...p,
+    totalMins: Number(p.totalMins.toFixed(1)),
+    teamLabel: Array.from(p.teamNames).join(' / ')
+  }));
+
+  const clubLeaderboards = {
+    topScorers: [...leaderboardArr]
+      .filter(p => p.GOALS > 0)
+      .sort((a, b) => b.GOALS - a.GOALS || b.ASSISTS - a.ASSISTS || a.name.localeCompare(b.name)),
+    topAssists: [...leaderboardArr]
+      .filter(p => p.ASSISTS > 0)
+      .sort((a, b) => b.ASSISTS - a.ASSISTS || b.GOALS - a.GOALS || a.name.localeCompare(b.name)),
+    topStars: [...leaderboardArr]
+      .filter(p => p.STARS > 0)
+      .sort((a, b) => b.STARS - a.STARS || b.totalMins - a.totalMins || a.name.localeCompare(b.name))
+  };
+
+  return {
+    ageGroups,
+    teamAnalyticsMap,
+    attentionAlerts: attentionAlerts.sort((a, b) => (a.severity === 'high' ? -1 : 1) - (b.severity === 'high' ? -1 : 1)),
+    clubLeaderboards,
+    clubTotals: {
+      ageGroupsCount: ageGroups.length,
+      teamsCount: sortedTeams.length,
+      registeredPlayers,
+      activePlayers,
+      participationRatePct,
+      sharedPlayersCount,
+      matchesPlayed,
+      upcomingCount,
+      wins,
+      draws,
+      losses,
+      goalsFor,
+      goalsAgainst,
+      goalDiff: goalsFor - goalsAgainst,
+      totalPlayerMins,
+      avgMinsPerPlayer,
+      clubFairnessScore,
+      multiPosPct,
+      totalGoals,
+      totalAssists,
+      totalStars,
+      underPlayedTotal
+    }
+  };
+}
+
+export function escapeCsvCell(val) {
+  const str = val === null || val === undefined ? '' : String(val);
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function generateTeamAnalyticsCsv(teamAnalytics, { clubName = 'Club', seasonLabel = 'All Seasons' } = {}) {
+  const teamName = teamAnalytics?.team?.name || 'Team';
+  const headers = [
+    'Club',
+    'Season',
+    'Team',
+    'Player',
+    'Preferred Role',
+    'Matches',
+    'Total Mins',
+    'Avg Mins/Match',
+    'Fairness %',
+    'GK Mins',
+    'DEF Mins',
+    'MID Mins',
+    'ATT Mins',
+    'Zones Played',
+    'Goals',
+    'Assists',
+    'Effort/Saves Stars',
+    'Yellow Cards',
+    'Red Cards'
+  ];
+
+  const rows = (teamAnalytics?.playerCards || []).map(p => [
+    clubName,
+    seasonLabel,
+    teamName,
+    p.name,
+    p.preferredGroup,
+    p.matchesAppeared,
+    p.totalMins,
+    p.avgMinsPerMatch,
+    `${p.fairnessPct}%`,
+    p.GK,
+    p.DEF,
+    p.MID,
+    p.ATT,
+    p.posDiversityCount,
+    p.GOALS,
+    p.ASSISTS,
+    p.STARS,
+    p.YELLOWS,
+    p.REDS
+  ]);
+
+  return [headers, ...rows].map(row => row.map(escapeCsvCell).join(',')).join('\n');
+}
+
+export function generateClubDevOfficerCsv(clubAnalytics, { clubName = 'Club', seasonLabel = 'All Seasons' } = {}) {
+  const headers = [
+    'Club',
+    'Season',
+    'Age Group',
+    'Teams',
+    'Registered Players',
+    'Active Players',
+    'Participation %',
+    'Shared Pool Players',
+    'Matches Played',
+    'Wins',
+    'Draws',
+    'Losses',
+    'Goals For',
+    'Goals Against',
+    'Avg Mins/Player',
+    'Fairness Index %',
+    'Multi-Position %',
+    'Under-Played Players',
+    'Logged Goals',
+    'Logged Assists',
+    'Effort/POTM Stars'
+  ];
+
+  const rows = (clubAnalytics?.ageGroups || []).map(g => [
+    clubName,
+    seasonLabel,
+    g.ageGroup,
+    g.teamNames.join(' | '),
+    g.registeredPlayers,
+    g.activePlayers,
+    `${g.participationRatePct}%`,
+    g.sharedPlayersCount,
+    g.matchesPlayed,
+    g.wins,
+    g.draws,
+    g.losses,
+    g.goalsFor,
+    g.goalsAgainst,
+    g.avgMinsPerPlayer,
+    `${g.fairnessScore}%`,
+    `${g.multiPosPct}%`,
+    g.underPlayedCount,
+    g.totalGoals,
+    g.totalAssists,
+    g.totalStars
+  ]);
+
+  return [headers, ...rows].map(row => row.map(escapeCsvCell).join(',')).join('\n');
+}

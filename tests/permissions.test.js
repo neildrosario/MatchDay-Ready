@@ -13,6 +13,9 @@ import {
   isViewer,
   canViewSplitterTab,
   canViewStatsTab,
+  canViewAnalyticsTab,
+  canViewDevOfficerView,
+  canAccessStatsOrAnalyticsView,
   getClubAgeGroups,
   getAccessibleTeamsForProfile,
   getEffectiveUserProfile,
@@ -332,5 +335,45 @@ describe('4-Role RBAC & Access Control (src/permissions.js)', () => {
     assert.equal(isPlatformOwnerAdmin({ ...ADMIN, email: 'neildrosario@gmail.com' }), true);
     assert.equal(isPlatformOwnerAdmin({ ...ADMIN, email: 'otheradmin@club.ie' }), false);
     assert.equal(isPlatformOwnerAdmin({ ...SUSPENDED_COACH, email: 'neildrosario@gmail.com' }), false);
+  });
+
+  it('keeps Season Analytics & Development Officer View OFF by default unless activated by Admin', () => {
+    // Default OFF for coaches, age-group leads, and viewers when not explicitly activated
+    assert.equal(canViewAnalyticsTab(COACH_WHITE), false);
+    assert.equal(canViewDevOfficerView(COACH_WHITE), false);
+    assert.equal(canViewAnalyticsTab(LEAD_U10), false);
+    assert.equal(canViewDevOfficerView(LEAD_U10), false);
+    assert.equal(canViewAnalyticsTab(VIEWER_WHITE), false);
+    assert.equal(canViewDevOfficerView(VIEWER_WHITE), false);
+
+    // Club Admins have access automatically
+    assert.equal(canViewAnalyticsTab(ADMIN), true);
+    assert.equal(canViewDevOfficerView(ADMIN), true);
+
+    // Admin activates Analytics only -> unlocks Team Analytics, NOT Dev Officer View
+    const analyticsCoach = { ...COACH_WHITE, canViewAnalytics: true };
+    assert.equal(canViewAnalyticsTab(analyticsCoach), true);
+    assert.equal(canViewDevOfficerView(analyticsCoach), false);
+
+    // Admin activates Development Officer View -> unlocks BOTH Dev Officer View & Analytics
+    const devOfficer = {
+      ...VIEWER_WHITE,
+      canViewStats: false,
+      canViewSplitter: false,
+      canViewDevOfficer: true
+    };
+    assert.equal(canViewDevOfficerView(devOfficer), true);
+    assert.equal(canViewAnalyticsTab(devOfficer), true);
+    assert.equal(canAccessStatsOrAnalyticsView(devOfficer), true);
+
+    // Suspended users stay blocked even if opt-in flags were previously true
+    const suspendedDevOfficer = {
+      ...SUSPENDED_COACH,
+      canViewAnalytics: true,
+      canViewDevOfficer: true
+    };
+    assert.equal(canViewAnalyticsTab(suspendedDevOfficer), false);
+    assert.equal(canViewDevOfficerView(suspendedDevOfficer), false);
+    assert.equal(canAccessStatsOrAnalyticsView(suspendedDevOfficer), false);
   });
 });

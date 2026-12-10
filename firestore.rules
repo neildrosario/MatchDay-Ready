@@ -92,6 +92,10 @@ service cloud.firestore {
       return !(key in obj) || obj[key] == true;
     }
 
+    function boolFlagDefaultFalse(obj, key) {
+      return (key in obj) && obj[key] == true;
+    }
+
     function safeList(obj, key) {
       return (key in obj && obj[key] is list) ? obj[key] : [];
     }
@@ -115,7 +119,9 @@ service cloud.firestore {
         && newUser.assignedTeamIds == safeList(inv, 'assignedTeamIds')
         && newUser.assignedAgeGroups == safeList(inv, 'assignedAgeGroups')
         && boolFlagDefaultTrue(newUser, 'canViewSplitter') == (inv.role == 'admin' || boolFlagDefaultTrue(inv, 'canViewSplitter'))
-        && boolFlagDefaultTrue(newUser, 'canViewStats') == (inv.role == 'admin' || boolFlagDefaultTrue(inv, 'canViewStats'));
+        && boolFlagDefaultTrue(newUser, 'canViewStats') == (inv.role == 'admin' || boolFlagDefaultTrue(inv, 'canViewStats'))
+        && boolFlagDefaultFalse(newUser, 'canViewAnalytics') == (inv.role == 'admin' || boolFlagDefaultFalse(inv, 'canViewAnalytics') || boolFlagDefaultFalse(inv, 'canViewDevOfficer'))
+        && boolFlagDefaultFalse(newUser, 'canViewDevOfficer') == (inv.role == 'admin' || boolFlagDefaultFalse(inv, 'canViewDevOfficer'));
     }
 
     function isValidInviteClaim(newUser) {
@@ -138,6 +144,8 @@ service cloud.firestore {
         && newUser.assignedAgeGroups.size() == 0
         && boolFlagDefaultTrue(newUser, 'canViewSplitter') == true
         && boolFlagDefaultTrue(newUser, 'canViewStats') == true
+        && boolFlagDefaultFalse(newUser, 'canViewAnalytics') == false
+        && boolFlagDefaultFalse(newUser, 'canViewDevOfficer') == false
         && newUser.memberClubIds is list
         && newUser.memberClubIds == [codeDoc.clubId]
         && 'clubMemberships' in newUser
@@ -171,11 +179,15 @@ service cloud.firestore {
         && request.resource.data.assignedTeamIds.size() == 0
         && request.resource.data.assignedAgeGroups is list
         && request.resource.data.assignedAgeGroups.size() == 0
+        && boolFlagDefaultFalse(request.resource.data, 'canViewAnalytics') == false
+        && boolFlagDefaultFalse(request.resource.data, 'canViewDevOfficer') == false
         && 'clubMemberships' in request.resource.data
         && nextClub in request.resource.data.clubMemberships
         && request.resource.data.clubMemberships[nextClub].clubId == nextClub
         && request.resource.data.clubMemberships[nextClub].role == allowedRole
         && request.resource.data.clubMemberships[nextClub].status == 'active'
+        && boolFlagDefaultFalse(request.resource.data.clubMemberships[nextClub], 'canViewAnalytics') == false
+        && boolFlagDefaultFalse(request.resource.data.clubMemberships[nextClub], 'canViewDevOfficer') == false
         && request.resource.data.clubMemberships[nextClub].assignedTeamIds is list
         && request.resource.data.clubMemberships[nextClub].assignedTeamIds.size() == 0
         && (
@@ -216,8 +228,10 @@ service cloud.firestore {
         && request.resource.data.assignedAgeGroups == safeList(target, 'assignedAgeGroups')
         && boolFlagDefaultTrue(request.resource.data, 'canViewSplitter') == boolFlagDefaultTrue(target, 'canViewSplitter')
         && boolFlagDefaultTrue(request.resource.data, 'canViewStats') == boolFlagDefaultTrue(target, 'canViewStats')
+        && boolFlagDefaultFalse(request.resource.data, 'canViewAnalytics') == boolFlagDefaultFalse(target, 'canViewAnalytics')
+        && boolFlagDefaultFalse(request.resource.data, 'canViewDevOfficer') == boolFlagDefaultFalse(target, 'canViewDevOfficer')
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['clubId', 'role', 'status', 'assignedTeamIds', 'assignedAgeGroups', 'canViewSplitter', 'canViewStats', 'updatedAt']);
+          .hasOnly(['clubId', 'role', 'status', 'assignedTeamIds', 'assignedAgeGroups', 'canViewSplitter', 'canViewStats', 'canViewAnalytics', 'canViewDevOfficer', 'updatedAt']);
     }
 
     // Multi-club: existing user registering a brand-new club that does not exist yet
@@ -264,6 +278,8 @@ service cloud.firestore {
         && request.resource.data.assignedAgeGroups == safeList(inv, 'assignedAgeGroups')
         && boolFlagDefaultTrue(request.resource.data, 'canViewSplitter') == (inv.role == 'admin' || boolFlagDefaultTrue(inv, 'canViewSplitter'))
         && boolFlagDefaultTrue(request.resource.data, 'canViewStats') == (inv.role == 'admin' || boolFlagDefaultTrue(inv, 'canViewStats'))
+        && boolFlagDefaultFalse(request.resource.data, 'canViewAnalytics') == (inv.role == 'admin' || boolFlagDefaultFalse(inv, 'canViewAnalytics') || boolFlagDefaultFalse(inv, 'canViewDevOfficer'))
+        && boolFlagDefaultFalse(request.resource.data, 'canViewDevOfficer') == (inv.role == 'admin' || boolFlagDefaultFalse(inv, 'canViewDevOfficer'))
         && 'clubMemberships' in request.resource.data
         && nextClub in request.resource.data.clubMemberships
         && request.resource.data.clubMemberships[nextClub].clubId == nextClub
@@ -273,6 +289,8 @@ service cloud.firestore {
         && request.resource.data.clubMemberships[nextClub].assignedAgeGroups == safeList(inv, 'assignedAgeGroups')
         && boolFlagDefaultTrue(request.resource.data.clubMemberships[nextClub], 'canViewSplitter') == (inv.role == 'admin' || boolFlagDefaultTrue(inv, 'canViewSplitter'))
         && boolFlagDefaultTrue(request.resource.data.clubMemberships[nextClub], 'canViewStats') == (inv.role == 'admin' || boolFlagDefaultTrue(inv, 'canViewStats'))
+        && boolFlagDefaultFalse(request.resource.data.clubMemberships[nextClub], 'canViewAnalytics') == (inv.role == 'admin' || boolFlagDefaultFalse(inv, 'canViewAnalytics') || boolFlagDefaultFalse(inv, 'canViewDevOfficer'))
+        && boolFlagDefaultFalse(request.resource.data.clubMemberships[nextClub], 'canViewDevOfficer') == (inv.role == 'admin' || boolFlagDefaultFalse(inv, 'canViewDevOfficer'))
         && (
           (
             'clubMemberships' in resource.data

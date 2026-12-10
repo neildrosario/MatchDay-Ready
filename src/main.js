@@ -127,9 +127,24 @@ import {
   setAdminMemberSearch
 } from './admin.js';
 import {
+  renderStatsAnalyticsShell,
+  setStatsSubTab,
+  setAnalyticsLeaderboardTab,
+  setDevLeaderboardTab,
+  setDevAgeGroupFilter,
+  onAnalyticsSeasonChange,
+  inspectTeamFromDevOfficer,
+  closePlayerCardModal,
+  downloadPlayerCardPngUI,
+  exportTeamAnalyticsCsvUI,
+  exportTeamAnalyticsPdfUI,
+  exportClubDevOfficerCsvUI,
+  exportClubDevOfficerPdfUI
+} from './analytics.js';
+import {
   isClubAdmin,
   canViewSplitterTab,
-  canViewStatsTab
+  canAccessStatsOrAnalyticsView
 } from './permissions.js';
 import { initSwipeNavigation } from './swipe.js';
 
@@ -139,7 +154,7 @@ function getVisibleViews() {
   const activeProfile = getActiveUserProfile();
   const views = ['pitch', 'fixtures'];
   if (canViewSplitterTab(activeProfile)) views.push('splitter');
-  if (canViewStatsTab(activeProfile)) views.push('stats');
+  if (canAccessStatsOrAnalyticsView(activeProfile)) views.push('stats');
   if (isClubAdmin(activeProfile)) views.push('admin');
   return views;
 }
@@ -152,7 +167,7 @@ export function switchView(view) {
   if (view === 'splitter' && !canViewSplitterTab(activeProfile)) {
     view = 'pitch';
   }
-  if (view === 'stats' && !canViewStatsTab(activeProfile)) {
+  if (view === 'stats' && !canAccessStatsOrAnalyticsView(activeProfile)) {
     view = 'pitch';
   }
   const prevView = currentView;
@@ -278,6 +293,19 @@ Object.assign(window, {
   setFixtureVenueTypeUI,
   syncLoggedGoalsToFixtureForm,
   handleSaveFixtureSubmit,
+  renderStatsAnalyticsShell,
+  setStatsSubTab,
+  setAnalyticsLeaderboardTab,
+  setDevLeaderboardTab,
+  setDevAgeGroupFilter,
+  onAnalyticsSeasonChange,
+  inspectTeamFromDevOfficer,
+  closePlayerCardModal,
+  downloadPlayerCardPngUI,
+  exportTeamAnalyticsCsvUI,
+  exportTeamAnalyticsPdfUI,
+  exportClubDevOfficerCsvUI,
+  exportClubDevOfficerPdfUI,
   exportTeamSheet,
   toggleMatchTimer,
   resetMatchTimer,
@@ -346,7 +374,7 @@ document.addEventListener('DOMContentLoaded', () => {
       switchView('pitch');
       return;
     }
-    if (currentView === 'stats' && !canViewStatsTab(activeProfile)) {
+    if (currentView === 'stats' && !canAccessStatsOrAnalyticsView(activeProfile)) {
       switchView('pitch');
       return;
     }
