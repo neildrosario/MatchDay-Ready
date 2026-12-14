@@ -328,6 +328,19 @@ html[data-ui="glass-turf"] .pitch-node {
   background: rgba(5, 14, 12, 0.86);
 }
 
+/* Milestone 21: Timed Sub Pills & Quick Bench Sub Banner in Glass & Turf */
+html[data-ui="glass-turf"] .pitch-sub-pill {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+html[data-ui="glass-turf"] #quickBenchSubBanner {
+  background: linear-gradient(145deg, rgba(69, 26, 3, 0.9) 0%, rgba(45, 18, 4, 0.88) 100%);
+  border-color: rgba(251, 191, 36, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
 html[data-ui="glass-turf"] .pitch-node[data-role="GK"] {
   border-color: var(--role-gk-border);
 }

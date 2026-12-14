@@ -267,20 +267,29 @@
             🪄 Auto-Fair
           </button>
           <button onclick="openSwapModal()" data-neo-src="midsub" class="bg-amber-600 hover:bg-amber-500 py-1.5 px-1.5 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1 shadow">
-            🔄 Mid-Sub
+            🔄 Plan / Sub
           </button>
           <button onclick="openEventModal()" data-neo-src="event" class="bg-emerald-600 hover:bg-emerald-500 py-1.5 px-1.5 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1 shadow">
             ⚽ + Event
           </button>
         </div>
-        <label class="flex items-center justify-end gap-1.5 text-[10px] text-slate-300 cursor-pointer px-1">
-          <input type="checkbox" id="seasonFairnessCheckbox" checked class="rounded bg-slate-800 border-slate-600 text-indigo-500 focus:ring-0">
-          <span>⚖️ Balance Auto-Fair rotation with Season-to-Date minutes</span>
-        </label>
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
+          <label class="flex items-center gap-1.5 text-[10px] text-amber-200 cursor-pointer" title="Automatically schedule staggered in-period substitutions when running Auto-Fair">
+            <input type="checkbox" id="autoPlanSubsCheckbox" class="rounded bg-slate-800 border-slate-600 text-amber-500 focus:ring-0">
+            <span>🔄 Auto-plan staggered subs</span>
+          </label>
+          <label class="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer">
+            <input type="checkbox" id="seasonFairnessCheckbox" checked class="rounded bg-slate-800 border-slate-600 text-indigo-500 focus:ring-0">
+            <span>⚖️ Season-to-Date fairness</span>
+          </label>
+        </div>
       </div>
 
+      <!-- 1-Tap Quick Bench Sub Bar (Milestone 21 — appears when tapping any bench player) -->
+      <div id="quickBenchSubBanner" class="hidden bg-amber-950/85 border border-amber-400/70 rounded-xl p-2.5 mb-2 text-xs shadow-lg space-y-2"></div>
+
       <!-- Dynamic Football Pitch Container -->
-      <div id="pitchContainer" class="pitch-bg relative rounded-xl border-4 border-white/80 p-4 shadow-xl flex flex-col justify-between mb-3 h-[440px]">
+      <div id="pitchContainer" class="pitch-bg relative rounded-xl border-4 border-white/80 p-4 shadow-xl flex flex-col justify-between mb-3 min-h-[450px]">
         <!-- Pitch Markings -->
         <div class="absolute inset-x-0 top-1/2 border-t-2 border-white/40 pointer-events-none"></div>
         <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full border-2 border-white/40 pointer-events-none"></div>
@@ -318,24 +327,37 @@
           </div>
         </div>
 
-        <!-- Progress Bar with 50% Sub Midpoint Tick -->
+        <!-- Progress Bar with Dynamic Sub Plan Ticks -->
         <div id="timerProgressTrack" class="relative w-full h-2 bg-slate-900 rounded-full overflow-hidden mt-2 border border-slate-700/80">
           <div id="timerProgressBar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
-          <div class="absolute left-1/2 top-0 bottom-0 w-0.5 bg-amber-400/80" title="50% Mid-Period Sub Mark"></div>
+          <div id="timerSubTicks" class="absolute inset-0 pointer-events-none">
+            <div class="absolute left-1/2 top-0 bottom-0 w-0.5 bg-amber-400/80" title="50% Mid-Period Sub Mark"></div>
+          </div>
         </div>
 
         <!-- Dynamic 50% Sub Due / Full-Time Alert Banner -->
         <div id="timerAlertBanner" class="hidden"></div>
       </div>
 
-      <!-- Substitutes Bench & Unavailable Section -->
+      <!-- Substitutes Bench, Live Minutes Preview & Unavailable Section -->
       <div class="bg-slate-800 rounded-lg p-3 border border-slate-700 mb-3 space-y-3">
         <div>
-          <div class="flex justify-between items-center mb-1.5">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Available Substitutes (This Quarter)</h3>
-            <span id="subCountBadge" class="text-[10px] bg-slate-700 px-1.5 py-0.5 rounded text-slate-300">0 available</span>
+          <div class="flex justify-between items-center mb-1.5 gap-2">
+            <div>
+              <h3 id="subsBenchHeading" class="text-xs font-bold uppercase tracking-wider text-slate-400">Starting Bench (Tap Player to Sub ON)</h3>
+            </div>
+            <span id="subCountBadge" class="text-[10px] bg-slate-700 px-1.5 py-0.5 rounded text-slate-300 shrink-0">0 available</span>
           </div>
           <div id="subsBench" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- Match Playing-Time Fairness Preview (Milestone 21) -->
+        <div id="matchMinutesPreviewWrap" class="hidden border-t border-slate-700 pt-2.5">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">⚖️ Match Minutes Preview (Incl. Planned Subs)</span>
+            <span id="matchMinutesAvgBadge" class="text-[10px] text-slate-400 font-semibold"></span>
+          </div>
+          <div id="matchMinutesPreviewList" class="flex flex-wrap gap-1"></div>
         </div>
 
         <div class="border-t border-slate-700 pt-2.5">
@@ -351,13 +373,21 @@
         <div id="pitchRsvpBar" class="border-t border-slate-700 pt-2.5"></div>
       </div>
 
-      <!-- Mid-Quarter Events Log -->
-      <div id="swapLogContainer" class="hidden bg-slate-800/80 border border-amber-500/40 rounded-lg p-2.5 mb-3 text-xs">
-        <div class="flex justify-between items-center mb-1">
-          <span class="font-bold text-amber-400">🔄 Mid-Period Changes Log (50/50 Minutes Split)</span>
-          <button id="resetSwapsBtn" onclick="clearSwaps()" class="text-[10px] text-rose-400 underline">Reset Swaps</button>
+      <!-- Timed Substitutions & In-Period Sub Plan Log (Milestone 21) -->
+      <div id="swapLogContainer" class="hidden bg-slate-800/80 border border-amber-500/40 rounded-lg p-2.5 mb-3 text-xs space-y-2">
+        <div class="flex flex-wrap justify-between items-center gap-1.5">
+          <span id="swapLogHeading" class="font-bold text-amber-400">🔄 Timed Substitutions &amp; Sub Plan</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="confirmPlannedSubsBtn" onclick="confirmAllPlannedSubsInPeriod()" class="hidden bg-emerald-600 hover:bg-emerald-500 text-white px-2 py-0.5 rounded font-bold text-[10px] shadow">
+              ✅ Completed as Planned
+            </button>
+            <button type="button" id="confirmAllMatchSubsBtn" onclick="confirmAllPlannedSubsInMatch()" class="hidden bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded font-bold text-[10px]">
+              ✓ All Periods
+            </button>
+            <button id="resetSwapsBtn" onclick="clearSwaps()" class="text-[10px] text-rose-400 underline">Clear</button>
+          </div>
         </div>
-        <div id="swapLogList" class="space-y-1 text-slate-300"></div>
+        <div id="swapLogList" class="space-y-1.5 text-slate-300"></div>
       </div>
 
       <!-- Match Events & Highlights Log (Milestone 12) -->
@@ -852,29 +882,64 @@
     </div>
   </div>
 
-  <!-- MID-QUARTER SWAP MODAL -->
-  <div id="swapModal" class="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-slate-800 border border-slate-700 w-full max-w-sm rounded-xl p-4 text-white">
-      <div class="flex justify-between items-center mb-3">
-        <h3 class="font-bold text-amber-400 text-sm">🔄 Mid-Quarter Substitution / Swap</h3>
-        <button onclick="closeSwapModal()" class="text-slate-400 font-bold">✕</button>
+  <!-- TIMED SUBSTITUTION / SUB PLAN MODAL (Milestone 21) -->
+  <div id="swapModal" class="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4 hidden overflow-y-auto">
+    <div class="bg-slate-800 border border-slate-700 w-full max-w-sm rounded-xl p-4 text-white shadow-2xl my-auto">
+      <div class="flex justify-between items-center mb-2">
+        <h3 id="swapModalTitle" class="font-bold text-amber-400 text-sm">🔄 Schedule / Record Substitution</h3>
+        <button type="button" onclick="closeSwapModal()" class="text-slate-400 hover:text-white font-bold px-1">✕</button>
       </div>
-      <p class="text-xs text-slate-300 mb-3">Swap a player currently on the pitch with another player. Minutes for this quarter will be split 50/50 between them.</p>
-      
-      <div class="space-y-3 mb-4 text-xs">
+      <p id="swapModalSubtitle" class="text-[11px] text-slate-300 mb-3 leading-snug">
+        The Starting lineup stays on the pitch board with planned subs shown in brackets underneath. Exact sub minutes are tracked in Match &amp; Season Stats.
+      </p>
+
+      <input type="hidden" id="swapEditId" value="">
+
+      <div class="space-y-2.5 mb-4 text-xs">
         <div>
-          <label class="block text-slate-400 mb-1">Player A (Leaving Position / Swapping):</label>
-          <select id="swapPlayerA" class="w-full bg-slate-900 p-2 rounded border border-slate-700 text-white"></select>
+          <label for="swapPlayerA" class="block text-slate-400 mb-1 font-semibold">Pitch Position / Outgoing Player:</label>
+          <select id="swapPlayerA" class="w-full bg-slate-900 p-2 rounded border border-slate-700 text-white font-semibold"></select>
         </div>
         <div>
-          <label class="block text-slate-400 mb-1">Player B (Entering / Swapping With):</label>
-          <select id="swapPlayerB" class="w-full bg-slate-900 p-2 rounded border border-slate-700 text-white"></select>
+          <label for="swapPlayerB" class="block text-slate-400 mb-1 font-semibold">Incoming Substitute (or Pitch Swap):</label>
+          <select id="swapPlayerB" class="w-full bg-slate-900 p-2 rounded border border-slate-700 text-white font-semibold"></select>
+        </div>
+
+        <div class="bg-slate-900/70 border border-slate-700 rounded-lg p-2.5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label for="swapMinuteInput" id="swapMinuteLabel" class="text-slate-300 font-bold text-[11px]">Sub Minute (within period):</label>
+            <div class="flex items-center gap-1">
+              <input type="number" id="swapMinuteInput" min="0.5" max="44.5" step="0.5" value="15" class="w-16 bg-slate-950 text-amber-300 text-center font-extrabold px-1.5 py-1 rounded border border-amber-500/50 text-xs">
+              <span class="text-[11px] text-slate-400 font-bold">min</span>
+            </div>
+          </div>
+          <div id="swapMinutePresets" class="flex flex-wrap gap-1"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="swapStatusSelect" class="block text-slate-400 mb-1 font-semibold">Sub Status:</label>
+            <select id="swapStatusSelect" class="w-full bg-slate-900 p-2 rounded border border-slate-700 text-white font-bold text-xs">
+              <option value="planned">📅 Planned Sub</option>
+              <option value="done">✅ Done Live</option>
+            </select>
+          </div>
+          <div>
+            <label for="swapNoteInput" class="block text-slate-400 mb-1 font-semibold">Note (Optional):</label>
+            <input type="text" id="swapNoteInput" placeholder="e.g. Injury / Planned" class="w-full bg-slate-900 p-2 rounded border border-slate-700 text-white text-xs">
+          </div>
         </div>
       </div>
 
-      <div class="flex gap-2">
-        <button onclick="closeSwapModal()" class="flex-1 bg-slate-700 py-2 rounded font-semibold text-xs">Cancel</button>
-        <button onclick="executeSwap()" class="flex-1 bg-amber-600 hover:bg-amber-500 py-2 rounded font-bold text-xs">Confirm Swap</button>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" id="swapDeleteBtn" onclick="deleteEditingSwap()" class="hidden bg-rose-600/25 hover:bg-rose-600/40 text-rose-300 border border-rose-500/40 px-2.5 py-2 rounded font-bold text-xs">
+          🗑️
+        </button>
+        <button type="button" id="swapMarkDoneNowBtn" onclick="markEditingSwapDoneNow()" class="hidden bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-2 rounded font-bold text-xs shadow">
+          ✓ Done Now
+        </button>
+        <button type="button" onclick="closeSwapModal()" class="flex-1 bg-slate-700 hover:bg-slate-600 py-2 rounded font-semibold text-xs">Cancel</button>
+        <button type="button" id="swapConfirmBtn" onclick="executeSwap()" class="flex-1 bg-amber-600 hover:bg-amber-500 py-2 rounded font-bold text-xs shadow">Save Sub</button>
       </div>
     </div>
   </div>

@@ -1,10 +1,10 @@
 # MatchDay Ready — Roadmap (Milestones 13+)
 
-All planned Milestones 1–20 are complete and documented in [RELEASE_NOTES.md](./RELEASE_NOTES.md).
+All planned Milestones 1–21 are complete and documented in [RELEASE_NOTES.md](./RELEASE_NOTES.md).
 
 ---
 
-## ✅ Completed Milestones (M13–M20)
+## ✅ Completed Milestones (M13–M21)
 
 ### ✅ Milestone 13 (Phase 1): Access Control, 4-Role RBAC, Invites + Join Code & Firestore Hardening
 - 4-role hierarchy (`admin`, `lead`, `coach`, `viewer`) enforced in [src/permissions.js](./src/permissions.js), UI views, and [firestore.rules](./firestore.rules).
@@ -47,3 +47,10 @@ All planned Milestones 1–20 are complete and documented in [RELEASE_NOTES.md](
 - **Coach RSVP Manager Modal ([src/rsvp.js](./src/rsvp.js)):** 1-tap WhatsApp parent invite copy, raw link copy, live preview, real-time response tally, manual coach override buttons, Close/Reopen check-in toggle, and optional "Treat Maybe as Off" setting.
 - **Direct Workflow Integration:** Embedded live RSVP badges & 1-tap sync across **📅 Fixtures**, **📋 Squad Splitter** (auto-marks `OUT` kids as `🚫 Off` and shows live `✅`/`❓`/`❌` badges in roll call), and **🏟️ Pitch** (auto-syncs `OUT` kids to Unavailable across all match periods).
 - **Pure Engine & Unit Tests:** Added RSVP helpers in [src/engine.js](./src/engine.js) and automated test coverage in [tests/rsvp.test.js](./tests/rsvp.test.js).
+
+### ✅ Milestone 21: Timed In-Period Substitutions, Tactics-Board Sub Snapshots & Staggered Auto-Fair Halves
+- **Non-Destructive Starting Lineup + Bracketed Pitch Sub Plan ([src/pitch.js](./src/pitch.js), [src/engine.js](./src/engine.js)):** Starting players stay on the tactics board for each period while scheduled/completed subs display directly in brackets underneath each slot (e.g., `(Leo 15')`, `(✓ Leo 15')`, or chained `(Leo 10' → Max 20')`), with a live **Match Minutes Preview** strip showing projected match totals across all periods.
+- **1-Tap Bench Sub (Live / Injury Ready) & Timed Sub Modal:** Tapping any starting bench player opens an inline Quick Sub bar (pre-filled with the live match clock minute for instant injury/live subs, or quick minute presets for planning); tapping a pitch slot logs the sub immediately. Full edit modal supports within-period sub times, Planned vs Done Live status, re-entry of subbed-off players, and position swaps.
+- **Live Confirmation & "Subs Completed as Planned":** Confirm subs live from the pitch pill, Sub Plan log, or scheduled Match Timer alerts (recording actual live sub time), or tap **✅ Completed as Planned** at Full Time / in the Sub Plan log to confirm all remaining planned subs in one tap.
+- **Exact Chronological Timeline Stats & Auto-Plan Staggered Halves:** Replaced fixed 50/50 accounting with an exact minute-interval timeline (`computePeriodMinutesTimeline`, 100% backward-compatible with legacy 50/50 swaps) feeding Match Stats, Season Stats, Analytics, and Auto-Fair memory. Added **Auto-plan staggered subs** in **🪄 Auto-Fair** (default ON for `2 Halves`) to evenly balance minutes in longer halves.
+- **Share Sheet PNG Snapshot & Unit Tests ([src/export.js](./src/export.js), [tests/timed-subs.test.js](./tests/timed-subs.test.js)):** Exported Share Sheet PNGs now print `(Sub 15')` directly beneath each starter on the mini-pitch plus a chronological Sub Schedule and bench entry times. Added automated unit test coverage in [tests/timed-subs.test.js](./tests/timed-subs.test.js).

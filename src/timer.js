@@ -1,10 +1,30 @@
 import {
   appState,
   getCurrentMatchDoc,
+  getQuarterLineupDoc,
   getMatchPeriods,
   getPeriodShortLabel
 } from './db.js';
-import { setQuarter, openSwapModal } from './pitch.js';
+import {
+  getNormalizedPeriodSwaps,
+  getEffectiveSwapMinute,
+  formatSubMinute
+} from './engine.js';
+import {
+  setQuarter,
+  openSwapModal,
+  confirmSingleSwapLive,
+  confirmAllPlannedSubsInPeriod
+} from './pitch.js';
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 const TIMER_STORAGE_KEY = 'matchday_live_timer_v1';
 
@@ -69,6 +89,20 @@ export function getCurrentMatchMinuteString() {
   if (elapsedMs <= 0) return '';
   const mins = Math.max(1, Math.ceil(elapsedMs / 60000));
   return `${mins}'`;
+}
+
+/**
+ * Milestone 21 helper: Returns live timer status + numeric within-period minute for timed subs.
+ */
+export function getCurrentMatchTimerSnapshot() {
+  const t = getActivePeriodTimer();
+  const elapsedMs = getElapsedMs();
+  const minute = elapsedMs > 0 ? Math.max(1, Math.round(elapsedMs / 60000)) : null;
+  return {
+    running: Boolean(t.running),
+    elapsedMs,
+    minute
+  };
 }
 
 function formatMMSS(totalMs) {
@@ -197,7 +231,9 @@ export function resetMatchTimer() {
     accumulatedMs: 0,
     midAlertAcked: false,
     midSoundPlayed: false,
-    endAlertFired: false
+    endAlertFired: false,
+    ackedSubIds: [],
+    playedSubIds: []
   });
   renderMatchTimer();
 }
@@ -208,6 +244,30 @@ export function acknowledgeMidSubAlert(openSwap = false) {
   if (openSwap) {
     openSwapModal();
   }
+}
+
+export async function confirmDueSubFromTimer(swapId, useLiveClock = false) {
+  if (!swapId) return;
+  const t = getActivePeriodTimer();
+  const acked = new Set(t.ackedSubIds || []);
+  acked.add(swapId);
+  updateActivePeriodTimer({ ackedSubIds: Array.from(acked) });
+  await confirmSingleSwapLive(swapId, { useLiveClock });
+  renderMatchTimer();
+}
+
+export function dismissDueSubFromTimer(swapId) {
+  if (!swapId) return;
+  const t = getActivePeriodTimer();
+  const acked = new Set(t.ackedSubIds || []);
+  acked.add(swapId);
+  updateActivePeriodTimer({ ackedSubIds: Array.from(acked) });
+  renderMatchTimer();
+}
+
+export async function confirmPlannedSubsFromFullTime() {
+  await confirmAllPlannedSubsInPeriod(appState.currentQuarter);
+  renderMatchTimer();
 }
 
 export function advanceToNextPeriodFromTimer() {
@@ -255,15 +315,44 @@ export function renderMatchTimer() {
   const targetMs = periodMins * 60 * 1000;
   const midMs = targetMs / 2;
 
+  const qObj = getQuarterLineupDoc(curPeriod);
+  const structuredSwaps = getNormalizedPeriodSwaps(qObj.swaps || [], periodMins).filter(
+    s => !s.isLegacy
+  );
+  const plannedSwaps = structuredSwaps.filter(s => s.status !== 'done');
+
   const t = getActivePeriodTimer();
   const elapsedMs = getElapsedMs();
   const pct = Math.min(100, (elapsedMs / targetMs) * 100);
+  const ackedSubIds = new Set(t.ackedSubIds || []);
+  const playedSubIds = new Set(t.playedSubIds || []);
 
-  // Check if we just crossed the 50% Mid-Period mark or 100% Full-Period mark
+  // Scheduled planned subs that are currently due (elapsed >= planned minute)
+  const duePlannedSubs = plannedSwaps.filter(
+    sw => getEffectiveSwapMinute(sw, periodMins) * 60000 <= elapsedMs && !ackedSubIds.has(sw.id)
+  );
+  const nextUpcomingSub = plannedSwaps.find(
+    sw => getEffectiveSwapMinute(sw, periodMins) * 60000 > elapsedMs
+  );
+
+  // Check if we just crossed a scheduled sub, 50% Mid-Period mark, or 100% Full-Period mark
   const isAtOrPastMid = elapsedMs >= midMs && elapsedMs < targetMs;
   const isAtOrPastFull = elapsedMs >= targetMs;
 
-  if (isAtOrPastMid && !t.midAlertAcked && t.running && !t.midSoundPlayed) {
+  if (duePlannedSubs.length > 0 && t.running && !isAtOrPastFull) {
+    const newlyDue = duePlannedSubs.filter(sw => !playedSubIds.has(sw.id));
+    if (newlyDue.length > 0) {
+      newlyDue.forEach(sw => playedSubIds.add(sw.id));
+      updateActivePeriodTimer({ playedSubIds: Array.from(playedSubIds) });
+      triggerHapticAndSound('mid');
+    }
+  } else if (
+    structuredSwaps.length === 0 &&
+    isAtOrPastMid &&
+    !t.midAlertAcked &&
+    t.running &&
+    !t.midSoundPlayed
+  ) {
     updateActivePeriodTimer({ midSoundPlayed: true });
     triggerHapticAndSound('mid');
   }
@@ -280,6 +369,7 @@ export function renderMatchTimer() {
   const subAtEl = document.getElementById('timerMidSubTarget');
   const toggleBtn = document.getElementById('timerToggleBtn');
   const progressBar = document.getElementById('timerProgressBar');
+  const subTicksWrap = document.getElementById('timerSubTicks');
   const alertBanner = document.getElementById('timerAlertBanner');
 
   if (badgeEl) badgeEl.innerText = `⏱️ ${periodLabel}`;
@@ -287,12 +377,24 @@ export function renderMatchTimer() {
     readoutEl.innerText = formatMMSS(elapsedMs);
     readoutEl.className = isAtOrPastFull
       ? 'font-mono font-extrabold text-base text-rose-400'
-      : isAtOrPastMid
+      : duePlannedSubs.length > 0 || (structuredSwaps.length === 0 && isAtOrPastMid)
       ? 'font-mono font-extrabold text-base text-amber-400'
       : 'font-mono font-extrabold text-base text-white';
   }
   if (targetEl) targetEl.innerText = `/ ${formatMMSS(targetMs)}`;
-  if (subAtEl) subAtEl.innerText = `50% Sub @ ${formatMMSS(midMs)}`;
+  if (subAtEl) {
+    if (duePlannedSubs.length > 0) {
+      const first = duePlannedSubs[0];
+      subAtEl.innerText = `🔔 Sub Due: ${first.inPlayer} (${first.posId})`;
+    } else if (nextUpcomingSub) {
+      const mStr = formatSubMinute(getEffectiveSwapMinute(nextUpcomingSub, periodMins));
+      subAtEl.innerText = `Next @ ${mStr}: ${nextUpcomingSub.inPlayer.split(' ')[0]}→${nextUpcomingSub.posId}`;
+    } else if (structuredSwaps.length > 0) {
+      subAtEl.innerText = `✓ All ${structuredSwaps.length} sub(s) done`;
+    } else {
+      subAtEl.innerText = `50% Sub @ ${formatMMSS(midMs)}`;
+    }
+  }
 
   if (toggleBtn) {
     if (t.running) {
@@ -310,21 +412,45 @@ export function renderMatchTimer() {
     progressBar.style.width = `${pct.toFixed(1)}%`;
     progressBar.className = isAtOrPastFull
       ? 'h-full bg-rose-500 transition-all duration-300'
-      : isAtOrPastMid
+      : duePlannedSubs.length > 0 || (structuredSwaps.length === 0 && isAtOrPastMid)
       ? 'h-full bg-amber-400 transition-all duration-300'
       : 'h-full bg-emerald-500 transition-all duration-300';
+  }
+
+  if (subTicksWrap) {
+    if (structuredSwaps.length > 0) {
+      subTicksWrap.innerHTML = structuredSwaps
+        .map(sw => {
+          const effMin = getEffectiveSwapMinute(sw, periodMins);
+          const leftPct = Math.max(2, Math.min(98, (effMin / periodMins) * 100));
+          const colorCls = sw.status === 'done' ? 'bg-emerald-300' : 'bg-amber-400';
+          const tip = `${formatSubMinute(effMin)}: ${sw.inPlayer} ON for ${sw.outPlayer} (${sw.posId})`;
+          return `<div class="absolute top-0 bottom-0 w-1 ${colorCls} shadow" style="left: ${leftPct.toFixed(
+            1
+          )}%" title="${escapeHtml(tip)}"></div>`;
+        })
+        .join('');
+    } else {
+      subTicksWrap.innerHTML = `<div class="absolute left-1/2 top-0 bottom-0 w-0.5 bg-amber-400/80" title="50% Mid-Period Sub Mark"></div>`;
+    }
   }
 
   if (alertBanner) {
     if (isAtOrPastFull) {
       const hasNext = curPeriod < periodCount;
       const nextLabel = getPeriodShortLabel(curPeriod + 1, periodCount);
+      const pendingCount = plannedSwaps.length;
       alertBanner.classList.remove('hidden');
       alertBanner.className =
-        'mt-2 pt-2 border-t border-rose-500/40 flex items-center justify-between gap-2 text-xs text-rose-200';
+        'mt-2 pt-2 border-t border-rose-500/40 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-200';
       alertBanner.innerHTML = `
         <span class="font-bold">🏁 Full Time Reached for ${periodLabel}!</span>
-        <div class="flex gap-1.5">
+        <div class="flex flex-wrap gap-1.5">
+          ${
+            pendingCount > 0
+              ? `<button type="button" onclick="confirmPlannedSubsFromFullTime()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-2.5 py-1 rounded font-extrabold text-[11px] shadow">✅ Subs Completed as Planned (${pendingCount})</button>`
+              : ''
+          }
           ${
             hasNext
               ? `<button onclick="advanceToNextPeriodFromTimer()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded font-bold text-[11px] shadow">⏭️ Go to ${nextLabel}</button>`
@@ -333,7 +459,39 @@ export function renderMatchTimer() {
           <button onclick="resetMatchTimer()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-2 py-1 rounded text-[11px]">Reset</button>
         </div>
       `;
-    } else if (isAtOrPastMid && !t.midAlertAcked) {
+    } else if (duePlannedSubs.length > 0) {
+      const due = duePlannedSubs[0];
+      const plannedMin = getEffectiveSwapMinute(due, periodMins);
+      const liveMin = Math.min(Math.max(1, Math.round(elapsedMs / 60000)), Math.max(1, periodMins - 1));
+      const showLiveBtn = Math.abs(liveMin - plannedMin) >= 1;
+      const desc =
+        due.kind === 'POS_SWAP'
+          ? `Swap ${due.outPlayer} (${due.posId}) ⇄ ${due.inPlayer} (${due.posBId || ''})`
+          : `${due.inPlayer} ON for ${due.outPlayer} (${due.posId})`;
+      alertBanner.classList.remove('hidden');
+      alertBanner.className =
+        'mt-2 pt-2 border-t border-amber-500/40 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200';
+      alertBanner.innerHTML = `
+        <span class="font-bold">🔔 ${formatSubMinute(plannedMin)} Sub Due: ${escapeHtml(desc)}</span>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="confirmDueSubFromTimer('${escapeHtml(
+            due.id
+          )}', false)" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded font-bold text-[11px] shadow">✓ Done (${formatSubMinute(
+        plannedMin
+      )})</button>
+          ${
+            showLiveBtn
+              ? `<button type="button" onclick="confirmDueSubFromTimer('${escapeHtml(
+                  due.id
+                )}', true)" class="bg-amber-600 hover:bg-amber-500 text-white px-2 py-1 rounded font-bold text-[11px] shadow">⚡ Now (${liveMin}')</button>`
+              : ''
+          }
+          <button type="button" onclick="dismissDueSubFromTimer('${escapeHtml(
+            due.id
+          )}')" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-2 py-1 rounded text-[11px]">Dismiss</button>
+        </div>
+      `;
+    } else if (structuredSwaps.length === 0 && isAtOrPastMid && !t.midAlertAcked) {
       alertBanner.classList.remove('hidden');
       alertBanner.className =
         'mt-2 pt-2 border-t border-amber-500/40 flex items-center justify-between gap-2 text-xs text-amber-200 animate-pulse';

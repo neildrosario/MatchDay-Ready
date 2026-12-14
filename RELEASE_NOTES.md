@@ -22,6 +22,7 @@ flowchart LR
     M17 --> M18["M18: Seasons & Fixture Calendar"]
     M18 --> M19["M19: Opt-In Analytics & Dev Officer"]
     M19 --> M20["M20: Parent RSVP Check-In"]
+    M20 --> M21["M21: Timed Subs & Staggered Halves"]
 ```
 
 ---
@@ -220,3 +221,14 @@ flowchart LR
   * **Coach RSVP Manager Modal (`#rsvpManagerModal`):** Generate or refresh team-level or age-group-wide RSVP links, copy a formatted WhatsApp parent invite in 1 tap, preview the parent screen, override individual replies manually, and close/reopen or delete polls.
   * **Direct Feed Into Fixtures, Squad Splitter & Pitch:** Shows live `✅ / ❓ / ❌` RSVP badges on upcoming fixture cards and Squad Splitter roll-call rows, with 1-tap **`⚡ Apply RSVP`** in Squad Splitter (auto-marking `OUT` players `🚫 Off`) and **`⚡ Sync Off`** on Pitch (syncing unavailable players across all match periods).
   * **Automated Unit Tests:** Added [tests/rsvp.test.js](file:///home/neildrosario/MatchDay-Ready/tests/rsvp.test.js) bringing the suite to 54 passing tests across 10 suites.
+
+---
+
+### Milestone 21: Timed In-Period Substitutions, Tactics-Board Sub Snapshots & Staggered Auto-Fair Halves
+* **Files:** [src/engine.js](file:///home/neildrosario/MatchDay-Ready/src/engine.js), [src/pitch.js](file:///home/neildrosario/MatchDay-Ready/src/pitch.js), [src/timer.js](file:///home/neildrosario/MatchDay-Ready/src/timer.js), [src/export.js](file:///home/neildrosario/MatchDay-Ready/src/export.js), [src/main.js](file:///home/neildrosario/MatchDay-Ready/src/main.js), [src/theme-glass-turf.css](file:///home/neildrosario/MatchDay-Ready/src/theme-glass-turf.css), [src/theme-neo.css](file:///home/neildrosario/MatchDay-Ready/src/theme-neo.css), [index.html](file:///home/neildrosario/MatchDay-Ready/index.html), [public/sw.js](file:///home/neildrosario/MatchDay-Ready/public/sw.js), [tests/timed-subs.test.js](file:///home/neildrosario/MatchDay-Ready/tests/timed-subs.test.js)
+* **What Was Built:**
+  * **Bracketed Tactics-Board Sub Plan (Starting Lineup Intact):** Planned and live substitutions no longer overwrite the starting player on the pitch board; each slot displays its starter with scheduled/confirmed substitutes and within-period sub times directly underneath in brackets—e.g. `(Leo 15')`, `(✓ Leo 15')`, or chained `(Leo 10' → Max 20')`—styled across Classic, Glass & Turf, and Neo themes.
+  * **1-Tap Quick Bench Sub (Live / Injury Subs):** Starting bench pills are interactive buttons showing each sub's scheduled entry time (`⏱️ 15' CM`) or unscheduled status. Tapping any bench player opens a quick-sub bar pre-filled with the live timer minute (for instant injury/live subs) or quick minute presets, turning pitch slots into 1-tap targets.
+  * **Live Confirmation & 1-Tap "Completed as Planned":** Confirm subs live from scheduled Match Timer alerts (with progress-bar sub ticks and live-minute capture), pitch slot pills, or the Sub Plan log—or tap **✅ Completed as Planned** at Full Time / in the Sub Plan header to confirm all remaining planned subs at once.
+  * **Exact Chronological Timeline Stats & Auto-Planned Staggered Halves:** Replaced fixed 50/50 split accounting with an exact interval timeline engine (`computePeriodMinutesTimeline`, preserving 100% backward compatibility with legacy 50/50 swaps) feeding Match Minutes Preview, Match/Season Stats, Analytics, and Season Fairness Memory. Added **🔄 Auto-plan staggered subs** in **🪄 Auto-Fair** (enabled by default for `2 Halves`) so longer halves balance minutes cleanly across all available players.
+  * **Share Sheet PNG Snapshot & Automated Tests:** Exported **📸 Share Sheet** PNGs print the bracketed `(Sub 15')` strip beneath each starter on the mini-pitch, a chronological **🔄 Sub Schedule**, and bench entry times. Added [tests/timed-subs.test.js](file:///home/neildrosario/MatchDay-Ready/tests/timed-subs.test.js) bringing the suite to 59 passing tests across 11 suites.

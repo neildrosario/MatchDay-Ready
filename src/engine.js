@@ -374,9 +374,346 @@ function createEmptyStatRow(playerObj = null) {
   };
 }
 
+function roundMinutes(val) {
+  return Math.round((Number(val) || 0) * 100) / 100;
+}
+
+export function formatSubMinute(minute) {
+  const num = Number(minute);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  const rounded = Math.round(num * 10) / 10;
+  return Number.isInteger(rounded) ? `${rounded}'` : `${rounded.toFixed(1)}'`;
+}
+
 /**
- * Computes total minutes, positional minutes (with accurate 50/50 mid-period swap splits),
- * and match event tallies (Goals, Assists, Saves/Stars, Yellow/Red cards).
+ * Parses a legacy text-only swap entry (pre-Milestone 21) into structured metadata.
+ */
+function parseLegacySwapText(text = '') {
+  const str = String(text || '').trim();
+  const subMatch = str.match(/^(.+?)\s+replaced\s+(.+?)\s+at\s+([A-Z0-9]+)/);
+  if (subMatch) {
+    return {
+      kind: 'SUB',
+      inPlayer: subMatch[1].trim(),
+      outPlayer: subMatch[2].trim(),
+      posId: subMatch[3].trim(),
+      posBId: null
+    };
+  }
+  const posSwapMatch = str.match(/Swapped positions:\s*(.+?)\s*\(([A-Z0-9]+)\)\s*⇄\s*(.+?)\s*\(([A-Z0-9]+)\)/);
+  if (posSwapMatch) {
+    return {
+      kind: 'POS_SWAP',
+      outPlayer: posSwapMatch[1].trim(),
+      posId: posSwapMatch[2].trim(),
+      inPlayer: posSwapMatch[3].trim(),
+      posBId: posSwapMatch[4].trim()
+    };
+  }
+  return null;
+}
+
+/**
+ * Returns the effective within-period minute for a swap (`actualMinute` if confirmed live,
+ * otherwise planned `minute`, falling back to 50% of the period).
+ */
+export function getEffectiveSwapMinute(swap = {}, periodMins = 12) {
+  const dur = Math.max(1, parseFloat(periodMins) || 12);
+  const candidate =
+    swap.actualMinute !== null && swap.actualMinute !== undefined && swap.actualMinute !== ''
+      ? parseFloat(swap.actualMinute)
+      : swap.minute !== null && swap.minute !== undefined && swap.minute !== ''
+      ? parseFloat(swap.minute)
+      : dur / 2;
+  if (!Number.isFinite(candidate) || candidate <= 0) return roundMinutes(dur / 2);
+  if (candidate >= dur) return roundMinutes(Math.max(0.5, dur - 0.5));
+  return roundMinutes(candidate);
+}
+
+/**
+ * Formats a clean human-readable summary string for a timed swap entry.
+ */
+export function formatSwapSummaryText(swap = {}, periodMins = 12) {
+  const effMin = getEffectiveSwapMinute(swap, periodMins);
+  const minStr = formatSubMinute(effMin);
+  const notePart = swap.note ? ` — ${swap.note}` : '';
+  if (swap.kind === 'POS_SWAP') {
+    return `Swapped ${swap.outPlayer || '?'} (${swap.posId || '?'}) ⇄ ${swap.inPlayer || '?'} (${
+      swap.posBId || '?'
+    }) @ ${minStr}${notePart}`;
+  }
+  const doneTag = swap.status === 'done' ? ' ✓' : '';
+  return `${swap.inPlayer || '?'} ON for ${swap.outPlayer || '?'} at ${swap.posId || '?'} (${minStr}${doneTag})${notePart}`;
+}
+
+/**
+ * Normalizes a swap entry (supporting both Milestone 21 timed subs and legacy 50/50 text swaps).
+ */
+export function normalizeSwapEntry(rawSwap = {}, { periodMins = 12, index = 0 } = {}) {
+  const dur = Math.max(1, parseFloat(periodMins) || 12);
+  const isStructured =
+    rawSwap &&
+    typeof rawSwap === 'object' &&
+    (rawSwap.kind === 'SUB' || rawSwap.kind === 'POS_SWAP') &&
+    Boolean(rawSwap.posId);
+
+  if (isStructured) {
+    const rawMin = parseFloat(rawSwap.minute);
+    const minute = Number.isFinite(rawMin) && rawMin > 0 && rawMin < dur
+      ? roundMinutes(rawMin)
+      : roundMinutes(dur / 2);
+    const rawActual =
+      rawSwap.actualMinute !== null && rawSwap.actualMinute !== undefined && rawSwap.actualMinute !== ''
+        ? parseFloat(rawSwap.actualMinute)
+        : null;
+    const actualMinute =
+      rawActual !== null && Number.isFinite(rawActual) && rawActual > 0 && rawActual < dur
+        ? roundMinutes(rawActual)
+        : null;
+    const status = rawSwap.status === 'done' ? 'done' : 'planned';
+    const normalized = {
+      id: rawSwap.id || `sub_${index}_${rawSwap.posId}_${minute}`,
+      kind: rawSwap.kind,
+      posId: String(rawSwap.posId),
+      posBId: rawSwap.posBId ? String(rawSwap.posBId) : null,
+      outPlayer: String(rawSwap.outPlayer || '').trim(),
+      inPlayer: String(rawSwap.inPlayer || '').trim(),
+      minute,
+      actualMinute,
+      status,
+      note: String(rawSwap.note || '').trim(),
+      isLegacy: false
+    };
+    const effMin = getEffectiveSwapMinute(normalized, dur);
+    normalized.time = formatSubMinute(effMin);
+    normalized.text = formatSwapSummaryText(normalized, dur);
+    return normalized;
+  }
+
+  // Legacy text-only swap fallback
+  const parsed = parseLegacySwapText(rawSwap?.text || '');
+  const halfMin = roundMinutes(dur / 2);
+  return {
+    id: rawSwap?.id || `legacy_sub_${index}`,
+    kind: parsed?.kind || 'SUB',
+    posId: parsed?.posId || '',
+    posBId: parsed?.posBId || null,
+    outPlayer: parsed?.outPlayer || '',
+    inPlayer: parsed?.inPlayer || '',
+    minute: halfMin,
+    actualMinute: halfMin,
+    status: 'done',
+    note: '',
+    isLegacy: true,
+    time: rawSwap?.time || 'Mid-Period',
+    text: rawSwap?.text || ''
+  };
+}
+
+/**
+ * Returns normalized swaps sorted chronologically by effective minute within the period.
+ */
+export function getNormalizedPeriodSwaps(swaps = [], periodMins = 12) {
+  return (swaps || [])
+    .map((sw, index) => ({
+      ...normalizeSwapEntry(sw, { periodMins, index }),
+      _origIndex: index
+    }))
+    .sort((a, b) => {
+      const mDiff = getEffectiveSwapMinute(a, periodMins) - getEffectiveSwapMinute(b, periodMins);
+      if (mDiff !== 0) return mDiff;
+      return a._origIndex - b._origIndex;
+    })
+    .map(({ _origIndex, ...rest }) => rest);
+}
+
+/**
+ * Builds a structured Milestone 21 timed swap object ready to store in `lineupDoc.swaps`.
+ */
+export function createTimedSwap({
+  kind = 'SUB',
+  posId = '',
+  posBId = null,
+  outPlayer = '',
+  inPlayer = '',
+  minute = 15,
+  actualMinute = null,
+  status = 'planned',
+  note = '',
+  periodMins = 25,
+  id = null
+}) {
+  const dur = Math.max(1, parseFloat(periodMins) || 25);
+  const clampedMin = Math.min(Math.max(0.5, parseFloat(minute) || dur / 2), Math.max(0.5, dur - 0.5));
+  const cleanMin = roundMinutes(clampedMin);
+  const cleanActual =
+    actualMinute !== null && actualMinute !== undefined && actualMinute !== ''
+      ? roundMinutes(Math.min(Math.max(0.5, parseFloat(actualMinute)), Math.max(0.5, dur - 0.5)))
+      : null;
+
+  const entry = {
+    id: id || `sub_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    kind: kind === 'POS_SWAP' ? 'POS_SWAP' : 'SUB',
+    posId: String(posId || ''),
+    posBId: posBId ? String(posBId) : null,
+    outPlayer: String(outPlayer || '').trim(),
+    inPlayer: String(inPlayer || '').trim(),
+    minute: cleanMin,
+    actualMinute: cleanActual,
+    status: status === 'done' ? 'done' : 'planned',
+    note: String(note || '').trim()
+  };
+  const effMin = getEffectiveSwapMinute(entry, dur);
+  entry.time = formatSubMinute(effMin);
+  entry.text = formatSwapSummaryText(entry, dur);
+  return entry;
+}
+
+/**
+ * Computes exact per-slot sub annotations for the Pitch Tactics Board & Share Sheet PNG.
+ * Returns `{ byPosId, bracketTextByPosId, byIncomingPlayer }`.
+ */
+export function getSlotSubPlanAnnotations(swaps = [], periodMins = 12) {
+  const normalized = getNormalizedPeriodSwaps(swaps, periodMins);
+  const byPosId = {};
+  const byIncomingPlayer = {};
+
+  normalized.forEach(sw => {
+    if (sw.kind === 'SUB' && sw.posId && sw.inPlayer) {
+      if (!byPosId[sw.posId]) byPosId[sw.posId] = [];
+      byPosId[sw.posId].push(sw);
+
+      if (!byIncomingPlayer[sw.inPlayer]) byIncomingPlayer[sw.inPlayer] = [];
+      byIncomingPlayer[sw.inPlayer].push(sw);
+    }
+  });
+
+  const bracketTextByPosId = {};
+  Object.entries(byPosId).forEach(([posId, list]) => {
+    const parts = list.map(sw => {
+      const effMin = formatSubMinute(getEffectiveSwapMinute(sw, periodMins));
+      const check = sw.status === 'done' ? '✓ ' : '';
+      return `${check}${sw.inPlayer} ${effMin}`;
+    });
+    bracketTextByPosId[posId] = `(${parts.join(' → ')})`;
+  });
+
+  return { byPosId, bracketTextByPosId, byIncomingPlayer, normalized };
+}
+
+/**
+ * Computes exact chronological playing-time minutes for a single period using the
+ * starting `lineup` and timed `swaps` timeline `[0, ..., periodMins]`.
+ * Preserves 100% backward compatibility with legacy text-only 50/50 swaps.
+ */
+export function computePeriodMinutesTimeline({
+  lineup = {},
+  swaps = [],
+  activePositions = [],
+  periodMins = 12
+}) {
+  const dur = Math.max(0, parseFloat(periodMins) || 12);
+  const posGroupMap = {};
+  activePositions.forEach(pos => {
+    posGroupMap[pos.id] = pos.group;
+  });
+
+  const minutesByPlayer = {};
+  const addMins = (pName, group, mins) => {
+    if (!pName || mins <= 0) return;
+    if (!minutesByPlayer[pName]) {
+      minutesByPlayer[pName] = { TOTAL: 0, GK: 0, DEF: 0, MID: 0, ATT: 0 };
+    }
+    const g = group || 'MID';
+    minutesByPlayer[pName][g] = roundMinutes((minutesByPlayer[pName][g] || 0) + mins);
+    minutesByPlayer[pName].TOTAL = roundMinutes((minutesByPlayer[pName].TOTAL || 0) + mins);
+  };
+
+  const normalized = getNormalizedPeriodSwaps(swaps, dur);
+  const hasStructuredSwaps = normalized.some(sw => !sw.isLegacy);
+
+  // Legacy path (pre-Milestone 21): `lineup[posId]` stored the FINISHER and swaps had text-only 50/50 entries
+  if (normalized.length > 0 && !hasStructuredSwaps) {
+    activePositions.forEach(pos => {
+      const pName = lineup[pos.id];
+      if (!pName) return;
+      const involvedSwap = (swaps || []).find(
+        s => s.text && (s.text.includes(`at ${pos.id}`) || s.text.includes(`(${pos.id})`))
+      );
+      const mins = involvedSwap ? dur / 2 : dur;
+      addMins(pName, pos.group, mins);
+    });
+
+    normalized.forEach(sw => {
+      if (sw.kind === 'SUB' && sw.outPlayer && sw.posId) {
+        const group = posGroupMap[sw.posId] || 'MID';
+        if (lineup[sw.posId] !== sw.outPlayer) {
+          addMins(sw.outPlayer, group, dur / 2);
+        }
+      }
+    });
+
+    return { minutesByPlayer, finishingLineup: { ...lineup } };
+  }
+
+  // Structured Milestone 21 Timeline: `lineup` holds Starting XI/7 at t = 0
+  const currentSlots = { ...lineup };
+  let prevTime = 0;
+
+  // Group swaps by exact effective minute so simultaneous changes execute atomically
+  const timelineBuckets = [];
+  normalized.forEach(sw => {
+    if (sw.isLegacy) return;
+    const effMin = getEffectiveSwapMinute(sw, dur);
+    if (effMin <= 0 || effMin >= dur) return;
+    const last = timelineBuckets[timelineBuckets.length - 1];
+    if (last && last.minute === effMin) {
+      last.swaps.push(sw);
+    } else {
+      timelineBuckets.push({ minute: effMin, swaps: [sw] });
+    }
+  });
+
+  const creditInterval = delta => {
+    if (delta <= 0) return;
+    activePositions.forEach(pos => {
+      const pName = currentSlots[pos.id];
+      if (pName) {
+        addMins(pName, pos.group, delta);
+      }
+    });
+  };
+
+  timelineBuckets.forEach(bucket => {
+    const delta = roundMinutes(bucket.minute - prevTime);
+    creditInterval(delta);
+
+    bucket.swaps.forEach(sw => {
+      if (sw.kind === 'SUB' && sw.posId && sw.inPlayer) {
+        // If incoming player was somehow occupying another slot not being swapped simultaneously, keep slots consistent
+        Object.keys(currentSlots).forEach(k => {
+          if (k !== sw.posId && currentSlots[k] === sw.inPlayer) {
+            delete currentSlots[k];
+          }
+        });
+        currentSlots[sw.posId] = sw.inPlayer;
+      } else if (sw.kind === 'POS_SWAP' && sw.posId && sw.posBId) {
+        const tmp = currentSlots[sw.posId];
+        currentSlots[sw.posId] = currentSlots[sw.posBId];
+        currentSlots[sw.posBId] = tmp;
+      }
+    });
+
+    prevTime = bucket.minute;
+  });
+
+  creditInterval(roundMinutes(dur - prevTime));
+  return { minutesByPlayer, finishingLineup: currentSlots };
+}
+
+/**
+ * Computes total minutes, positional minutes (with exact chronological timed-sub
+ * timeline accounting + legacy 50/50 compatibility), and match event tallies.
  */
 export function computePlayerStats({
   roster = [],
@@ -412,24 +749,22 @@ export function computePlayerStats({
         format,
         qObj.tacticalShape || matchDoc.tacticalShape
       );
-      const posGroupMap = {};
-      activePositions.forEach(pos => {
-        posGroupMap[pos.id] = pos.group;
+
+      // 1. Exact chronological minute calculation (timed subs + legacy 50/50 support)
+      const { minutesByPlayer } = computePeriodMinutesTimeline({
+        lineup: qData,
+        swaps,
+        activePositions,
+        periodMins: qtrMins
       });
 
-      // 1. Credit on-pitch finishers (50% if slot had a mid-period swap, otherwise 100%)
-      activePositions.forEach(pos => {
-        const pName = qData[pos.id];
-        if (!pName) return;
-        const group = pos.group;
-        const involvedSwap = swaps.find(
-          s => s.text && (s.text.includes(`at ${pos.id}`) || s.text.includes(`(${pos.id})`))
-        );
-        const mins = involvedSwap ? qtrMins / 2 : qtrMins;
-
+      Object.entries(minutesByPlayer).forEach(([pName, row]) => {
         if (!stats[pName]) stats[pName] = createEmptyStatRow(null);
-        stats[pName][group] += mins;
-        stats[pName].TOTAL += mins;
+        stats[pName].GK = roundMinutes(stats[pName].GK + (row.GK || 0));
+        stats[pName].DEF = roundMinutes(stats[pName].DEF + (row.DEF || 0));
+        stats[pName].MID = roundMinutes(stats[pName].MID + (row.MID || 0));
+        stats[pName].ATT = roundMinutes(stats[pName].ATT + (row.ATT || 0));
+        stats[pName].TOTAL = roundMinutes(stats[pName].TOTAL + (row.TOTAL || 0));
       });
 
       // 2. Tally Match Events (Goals, Assists, Saves, Effort Stars, Yellow/Red Cards)
@@ -444,23 +779,6 @@ export function computePlayerStats({
         if (ev.assist) {
           if (!stats[ev.assist]) stats[ev.assist] = createEmptyStatRow(null);
           stats[ev.assist].ASSISTS++;
-        }
-      });
-
-      // 3. Credit outgoing substituted players with their 50% first-half minutes
-      swaps.forEach(sw => {
-        if (!sw.text) return;
-        const subMatch = sw.text.match(/^(.+) replaced (.+) at ([A-Z0-9]+)/);
-        if (subMatch) {
-          const outgoingPlayer = subMatch[2].trim();
-          const posId = subMatch[3].trim();
-          const group = posGroupMap[posId] || 'MID';
-          const halfMins = qtrMins / 2;
-          if (!stats[outgoingPlayer]) stats[outgoingPlayer] = createEmptyStatRow(null);
-          if (qData[posId] !== outgoingPlayer) {
-            stats[outgoingPlayer][group] += halfMins;
-            stats[outgoingPlayer].TOTAL += halfMins;
-          }
         }
       });
     });
@@ -523,7 +841,64 @@ export function computeHistoricalSeasonFairnessSeed({
 }
 
 /**
- * Pure Auto-Fair Lineup Rotation Engine (Milestones 4, 7 & 11).
+ * Marks all remaining `planned` timed subs as `done` at their planned minute
+ * ("Subs Completed as Planned" one-tap confirmation at end of period/match).
+ */
+export function markSwapsCompletedAsPlanned(swaps = [], periodMins = 12) {
+  const dur = Math.max(1, parseFloat(periodMins) || 12);
+  let changedCount = 0;
+  const updated = (swaps || []).map((raw, idx) => {
+    const norm = normalizeSwapEntry(raw, { periodMins: dur, index: idx });
+    if (norm.isLegacy || norm.status === 'done') {
+      return raw;
+    }
+    changedCount++;
+    const next = {
+      ...raw,
+      id: norm.id,
+      kind: norm.kind,
+      posId: norm.posId,
+      posBId: norm.posBId,
+      outPlayer: norm.outPlayer,
+      inPlayer: norm.inPlayer,
+      minute: norm.minute,
+      actualMinute: norm.actualMinute ?? norm.minute,
+      status: 'done',
+      note: norm.note
+    };
+    const effMin = getEffectiveSwapMinute(next, dur);
+    next.time = formatSubMinute(effMin);
+    next.text = formatSwapSummaryText(next, dur);
+    return next;
+  });
+  return { swaps: updated, changedCount };
+}
+
+/**
+ * Generates clean, evenly staggered within-period sub minute checkpoints.
+ */
+export function computeStaggeredSubMinutes(periodMins = 25, waveCount = 2) {
+  const dur = Math.max(4, parseFloat(periodMins) || 25);
+  const count = Math.max(1, Math.min(Math.floor(waveCount), Math.max(1, Math.floor(dur / 3))));
+  const mins = [];
+  for (let i = 1; i <= count; i++) {
+    const raw = (dur * i) / (count + 1);
+    let rounded = dur >= 10 ? Math.round(raw) : Math.round(raw * 2) / 2;
+    rounded = Math.max(1, Math.min(dur - 1, rounded));
+    if (mins.length > 0 && rounded <= mins[mins.length - 1]) {
+      rounded = Math.min(dur - 0.5, mins[mins.length - 1] + (dur >= 10 ? 1 : 0.5));
+    }
+    if (rounded < dur) {
+      mins.push(roundMinutes(rounded));
+    }
+  }
+  return mins;
+}
+
+/**
+ * Pure Auto-Fair Lineup Rotation Engine (Milestones 4, 7, 11 & 21).
+ * When `planInPeriodSubs: true`, automatically plans staggered timed in-period subs
+ * (e.g., for 2-half 7v7 matches) so substitutes achieve balanced total match minutes.
  * Returns `{ lineupsByPeriod, skippedPeriods, tracking }`.
  */
 export function generateFairPeriodLineups({
@@ -535,9 +910,12 @@ export function generateFairPeriodLineups({
   defaultShape = null,
   unavailableByPeriod = {},
   seasonSeed = {},
+  planInPeriodSubs = false,
+  periodMins = 12,
   rng = Math.random
 }) {
   const teamSize = FORMAT_SIZES[format] || 7;
+  const dur = Math.max(2, parseFloat(periodMins) || 12);
   const tracking = {};
   playerNames.forEach(p => {
     const hist = seasonSeed[p] || { totalQtrs: 0, GK: 0, DEF: 0, MID: 0, ATT: 0 };
@@ -589,11 +967,11 @@ export function generateFairPeriodLineups({
         }
       }
       newLineup.GK = chosenGK;
-      tracking[chosenGK].GK++;
+      if (!planInPeriodSubs) tracking[chosenGK].GK++;
     } else {
       startingPlayers.sort((a, b) => tracking[a].GK - tracking[b].GK);
       newLineup.GK = startingPlayers[0];
-      tracking[startingPlayers[0]].GK++;
+      if (!planInPeriodSubs) tracking[startingPlayers[0]].GK++;
     }
 
     let remaining = startingPlayers.filter(p => p !== newLineup.GK);
@@ -616,20 +994,185 @@ export function generateFairPeriodLineups({
         slots.forEach((slot, idx) => {
           if (remaining[idx]) {
             newLineup[slot.id] = remaining[idx];
-            tracking[remaining[idx]][groupName]++;
+            if (!planInPeriodSubs) tracking[remaining[idx]][groupName]++;
           }
         });
         remaining = remaining.slice(slots.length);
       }
     });
 
-    startingPlayers.forEach(p => {
-      tracking[p].totalQtrs++;
-    });
+    const generatedSwaps = [];
+
+    if (planInPeriodSubs) {
+      const initialBench = availablePlayers.filter(p => !startingPlayers.includes(p));
+      const outfieldSlots = activePositions.filter(p => p.group !== 'GK');
+
+      if (initialBench.length > 0 && outfieldSlots.length > 0 && dur >= 6) {
+        // Compute whether bench players are behind or ahead in cumulative minutes so wave timing
+        // gives behind players more minutes and already-played players (e.g. Half 2 bench) fair time.
+        const outfieldStarters = startingPlayers.filter(p => p !== newLineup.GK);
+        const avgStarterPrior =
+          outfieldStarters.length > 0
+            ? outfieldStarters.reduce((s, p) => s + tracking[p].totalQtrs * dur, 0) /
+              outfieldStarters.length
+            : 0;
+        const avgBenchPrior =
+          initialBench.reduce((s, p) => s + tracking[p].totalQtrs * dur, 0) / initialBench.length;
+        const benchLeadsStarters = avgBenchPrior > avgStarterPrior + dur * 0.12;
+
+        // Every bench player gets a staggered sub slot; for longer halves (2 halves, >=18m)
+        // with 1–3 subs, allow 1 extra relief wave so early subbed-off players can rotate back on.
+        const allowReliefWave =
+          periods.length <= 2 &&
+          dur >= 18 &&
+          initialBench.length <= 3 &&
+          initialBench.length < outfieldSlots.length;
+        const desiredWaves = Math.min(
+          outfieldSlots.length,
+          allowReliefWave ? initialBench.length + 1 : initialBench.length
+        );
+
+        let waveMinutes;
+        if (benchLeadsStarters) {
+          // Half 2+ when bench players already played a full earlier half: anchor waves around midpoint -> late half
+          const startMin = Math.max(2, Math.round(dur * 0.48));
+          const endMin = Math.max(startMin + 1, Math.round(dur * 0.8));
+          waveMinutes = [];
+          for (let i = 0; i < desiredWaves; i++) {
+            const frac = desiredWaves === 1 ? 0 : i / (desiredWaves - 1);
+            let m = Math.round(startMin + (endMin - startMin) * frac);
+            m = Math.max(1, Math.min(dur - 1, m));
+            if (waveMinutes.length > 0 && m <= waveMinutes[waveMinutes.length - 1]) {
+              m = Math.min(dur - 1, waveMinutes[waveMinutes.length - 1] + 1);
+            }
+            waveMinutes.push(roundMinutes(m));
+          }
+        } else {
+          waveMinutes = computeStaggeredSubMinutes(dur, desiredWaves);
+        }
+
+        const currentSlots = { ...newLineup };
+        const periodPlayed = Object.fromEntries(availablePlayers.map(p => [p, 0]));
+        const enteredThisPeriod = new Set();
+        const subbedSlots = new Set();
+        let prevTime = 0;
+
+        waveMinutes.forEach((waveMin, wIdx) => {
+          const delta = roundMinutes(waveMin - prevTime);
+          if (delta > 0) {
+            activePositions.forEach(pos => {
+              const p = currentSlots[pos.id];
+              if (p) periodPlayed[p] = roundMinutes((periodPlayed[p] || 0) + delta);
+            });
+          }
+
+          const onPitchSet = new Set(Object.values(currentSlots).filter(Boolean));
+          const benchNow = availablePlayers.filter(p => !onPitchSet.has(p));
+          if (benchNow.length === 0) {
+            prevTime = waveMin;
+            return;
+          }
+
+          // Pick bench player who hasn't played yet this period, else lowest cumulative minutes
+          benchNow.sort((a, b) => {
+            const aZero = (periodPlayed[a] || 0) === 0 ? 0 : 1;
+            const bZero = (periodPlayed[b] || 0) === 0 ? 0 : 1;
+            if (aZero !== bZero) return aZero - bZero;
+            const aCum = tracking[a].totalQtrs * dur + (periodPlayed[a] || 0);
+            const bCum = tracking[b].totalQtrs * dur + (periodPlayed[b] || 0);
+            if (aCum !== bCum) return aCum - bCum;
+            return rng() - 0.5;
+          });
+          const inPlayer = benchNow[0];
+          const remainingAfterWave = roundMinutes(dur - waveMin);
+
+          // Candidate outfield slots to replace (prefer clean slots + players who haven't just entered)
+          const candidates = outfieldSlots
+            .filter(slot => Boolean(currentSlots[slot.id]))
+            .map(slot => {
+              const outPlayer = currentSlots[slot.id];
+              const projectedOutTotal =
+                tracking[outPlayer].totalQtrs * dur +
+                (periodPlayed[outPlayer] || 0) +
+                remainingAfterWave;
+              return {
+                slot,
+                outPlayer,
+                projectedOutTotal,
+                justEntered: enteredThisPeriod.has(outPlayer) ? 1 : 0,
+                slotAlreadySubbed: subbedSlots.has(slot.id) ? 1 : 0,
+                zoneFit: zonePriority(inPlayer, slot.group)
+              };
+            });
+
+          candidates.sort((a, b) => {
+            if (a.slotAlreadySubbed !== b.slotAlreadySubbed) {
+              return a.slotAlreadySubbed - b.slotAlreadySubbed;
+            }
+            if (a.justEntered !== b.justEntered) {
+              return a.justEntered - b.justEntered;
+            }
+            if (Math.abs(b.projectedOutTotal - a.projectedOutTotal) > 0.5) {
+              return b.projectedOutTotal - a.projectedOutTotal;
+            }
+            return a.zoneFit - b.zoneFit;
+          });
+
+          const best = candidates[0];
+          if (best) {
+            const inProjectedIfSits = tracking[inPlayer].totalQtrs * dur + (periodPlayed[inPlayer] || 0);
+            const mustBringOn = (periodPlayed[inPlayer] || 0) === 0;
+            const fairnessGain = best.projectedOutTotal - inProjectedIfSits;
+
+            if (mustBringOn || fairnessGain >= Math.max(4, dur * 0.2)) {
+              const swapObj = createTimedSwap({
+                id: `auto_sub_p${q}_${wIdx + 1}_${best.slot.id}`,
+                kind: 'SUB',
+                posId: best.slot.id,
+                outPlayer: best.outPlayer,
+                inPlayer,
+                minute: waveMin,
+                status: 'planned',
+                periodMins: dur
+              });
+              generatedSwaps.push(swapObj);
+              currentSlots[best.slot.id] = inPlayer;
+              enteredThisPeriod.add(inPlayer);
+              subbedSlots.add(best.slot.id);
+            }
+          }
+
+          prevTime = waveMin;
+        });
+      }
+
+      // Credit exact minutes from the period timeline back into tracking for the next period
+      const { minutesByPlayer } = computePeriodMinutesTimeline({
+        lineup: newLineup,
+        swaps: generatedSwaps,
+        activePositions,
+        periodMins: dur
+      });
+      Object.entries(minutesByPlayer).forEach(([pName, row]) => {
+        if (!tracking[pName]) {
+          tracking[pName] = { totalQtrs: 0, GK: 0, DEF: 0, MID: 0, ATT: 0 };
+        }
+        tracking[pName].totalQtrs = roundMinutes(tracking[pName].totalQtrs + row.TOTAL / dur);
+        tracking[pName].GK = roundMinutes(tracking[pName].GK + row.GK / dur);
+        tracking[pName].DEF = roundMinutes(tracking[pName].DEF + row.DEF / dur);
+        tracking[pName].MID = roundMinutes(tracking[pName].MID + row.MID / dur);
+        tracking[pName].ATT = roundMinutes(tracking[pName].ATT + row.ATT / dur);
+      });
+    } else {
+      startingPlayers.forEach(p => {
+        tracking[p].totalQtrs++;
+      });
+    }
 
     lineupsByPeriod[q] = {
       tacticalShape: shape,
-      lineup: newLineup
+      lineup: newLineup,
+      swaps: generatedSwaps
     };
   }
 

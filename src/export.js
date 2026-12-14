@@ -11,7 +11,21 @@ import {
   getPeriodShortLabel,
   getPeriodUnitLabel
 } from './db.js';
+import {
+  getSlotSubPlanAnnotations,
+  getEffectiveSwapMinute,
+  formatSubMinute
+} from './engine.js';
 import { getActivePositions } from './pitch.js';
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function getEventIcon(type) {
   if (type === 'GOAL') return '⚽';
@@ -77,6 +91,7 @@ export async function exportTeamSheet() {
 
   const playerNames = getTeamPlayers(team.teamId).map(p => getPlayerDisplayName(p));
   const allMatchEvents = [];
+  const periodMins = parseFloat(match.qtrMins) || 12;
 
   if (grid) {
     grid.innerHTML = periods
@@ -91,6 +106,8 @@ export async function exportTeamSheet() {
         const unavailList = Array.from(unavailSet);
         const swaps = qObj.swaps || [];
         const events = qObj.events || [];
+        const { bracketTextByPosId, byIncomingPlayer, normalized: normalizedSwaps } =
+          getSlotSubPlanAnnotations(swaps, periodMins);
 
         events.forEach(ev => {
           allMatchEvents.push({ ...ev, periodShort });
@@ -112,21 +129,51 @@ export async function exportTeamSheet() {
             const pills = rows[r]
               .map(pos => {
                 const pName = qData[pos.id] || '—';
+                const bracketSub = bracketTextByPosId[pos.id] || '';
+                const subLineHtml = bracketSub
+                  ? `<div style="padding: 1px 3px 5px 3px; line-height: 1.1;" class="text-[9.5px] font-extrabold text-amber-900 bg-amber-100 border-t border-amber-300 text-center break-words w-full">
+                      ${escapeHtml(bracketSub)}
+                    </div>`
+                  : '';
                 return `
                   <div style="flex: 1 1 0%; min-width: 66px;" class="rounded-lg border-2 border-white/80 shadow-md overflow-hidden bg-white text-slate-900 text-center">
                     <div style="padding-top: 2px; padding-bottom: 6px; line-height: 1.1;" class="text-[10px] font-extrabold uppercase tracking-wider ${pos.color} text-white text-center block w-full">
-                      ${pos.label}
+                      ${escapeHtml(pos.label)}
                     </div>
-                    <div style="padding: 4px 4px 8px 4px; line-height: 1.15;" class="text-[11px] font-extrabold text-slate-900 text-center break-words bg-white w-full">
-                      ${pName}
+                    <div style="padding: 4px 4px ${bracketSub ? '5px' : '8px'} 4px; line-height: 1.15;" class="text-[11px] font-extrabold text-slate-900 text-center break-words bg-white w-full">
+                      ${escapeHtml(pName)}
                     </div>
+                    ${subLineHtml}
                   </div>
                 `;
               })
               .join('');
-            return `<div class="relative z-10 flex justify-center items-center gap-2 w-full">${pills}</div>`;
+            return `<div class="relative z-10 flex justify-center items-start gap-2 w-full">${pills}</div>`;
           })
           .join('');
+
+        const formattedBench = subs.map(s => {
+          const entries = byIncomingPlayer[s] || [];
+          if (entries.length === 0) return escapeHtml(s);
+          const times = entries
+            .map(e => `${formatSubMinute(getEffectiveSwapMinute(e, periodMins))} ${e.posId}`)
+            .join(', ');
+          return `${escapeHtml(s)} <span class="text-amber-300 font-semibold">(${escapeHtml(times)})</span>`;
+        });
+
+        const formattedSubSchedule = normalizedSwaps.map(sw => {
+          if (sw.isLegacy) return escapeHtml(sw.text);
+          const mStr = formatSubMinute(getEffectiveSwapMinute(sw, periodMins));
+          const doneIcon = sw.status === 'done' ? ' ✓' : '';
+          if (sw.kind === 'POS_SWAP') {
+            return `<strong>${mStr}:</strong> ${escapeHtml(sw.outPlayer)} (${escapeHtml(
+              sw.posId
+            )}) ⇄ ${escapeHtml(sw.inPlayer)} (${escapeHtml(sw.posBId || '')})${doneIcon}`;
+          }
+          return `<strong>${mStr}:</strong> ${escapeHtml(sw.inPlayer)} ON for ${escapeHtml(
+            sw.outPlayer
+          )} (${escapeHtml(sw.posId)})${doneIcon}`;
+        });
 
         return `
         <div class="pitch-bg relative rounded-xl p-4 border-4 border-white/90 flex flex-col justify-between shadow-xl">
@@ -137,19 +184,19 @@ export async function exportTeamSheet() {
           <div class="relative z-10">
             <!-- Period Header Banner -->
             <div class="bg-slate-900/90 border border-white/40 rounded-lg px-3 py-1.5 flex justify-between items-center mb-3 shadow">
-              <span style="padding-bottom: 3px; line-height: 1.1;" class="font-extrabold text-emerald-300 text-base">${periodTitle}</span>
+              <span style="padding-bottom: 3px; line-height: 1.1;" class="font-extrabold text-emerald-300 text-base">${escapeHtml(periodTitle)}</span>
               <span style="padding: 2px 10px 6px 10px; line-height: 1.1;" class="text-xs font-extrabold bg-emerald-600 text-white border border-white/40 rounded-md text-center">
-                📐 ${qObj.tacticalShape}
+                📐 ${escapeHtml(qObj.tacticalShape)}
               </span>
             </div>
 
-            <!-- Spacious Green Tactical Pitch Slots -->
+            <!-- Spacious Green Tactical Pitch Slots (Starting Lineup + Bracketed Planned Subs) -->
             <div class="py-1 mb-3 space-y-2.5">
               ${miniPitchRowsHtml}
             </div>
           </div>
 
-          <!-- High-Contrast Period Footer Box: Bench, Swaps, Highlights & Resting -->
+          <!-- High-Contrast Period Footer Box: Sub Schedule, Bench, Highlights & Resting -->
           <div class="relative z-10 bg-slate-900/95 border border-white/40 rounded-lg p-2.5 space-y-1.5 text-xs leading-relaxed shadow">
             ${
               events.length > 0
@@ -157,33 +204,35 @@ export async function exportTeamSheet() {
                     <strong class="text-emerald-300">Highlights & Cards:</strong> ${events
                       .map(ev => {
                         const icon = getEventIcon(ev.type);
-                        const min = ev.minute ? ` (${ev.minute})` : '';
-                        const ast = ev.assist ? ` [👟 ${ev.assist}]` : '';
-                        const nt = ev.note ? ` — ${ev.note}` : '';
-                        return `${icon} <strong>${ev.player || ev.type}</strong>${min}${ast}${nt}`;
+                        const min = ev.minute ? ` (${escapeHtml(ev.minute)})` : '';
+                        const ast = ev.assist ? ` [👟 ${escapeHtml(ev.assist)}]` : '';
+                        const nt = ev.note ? ` — ${escapeHtml(ev.note)}` : '';
+                        return `${icon} <strong>${escapeHtml(ev.player || ev.type)}</strong>${min}${ast}${nt}`;
                       })
                       .join('  •  ')}
                   </div>`
                 : ''
             }
             ${
-              swaps.length > 0
+              formattedSubSchedule.length > 0
                 ? `<div class="bg-amber-900/60 border border-amber-400/40 rounded px-2 py-1 text-amber-100">
-                    <strong class="text-amber-300">🔄 Mid-Period Swaps:</strong> ${swaps
-                      .map(s => s.text)
-                      .join('  •  ')}
+                    <strong class="text-amber-300">🔄 Sub Schedule:</strong> ${formattedSubSchedule.join(
+                      '  •  '
+                    )}
                   </div>`
                 : ''
             }
             <div class="text-white">
-              <strong class="text-emerald-300">🪑 Substitutes (${subs.length}):</strong> ${
-                subs.length > 0 ? subs.join(', ') : 'None'
+              <strong class="text-emerald-300">🪑 Starting Bench (${subs.length}):</strong> ${
+                formattedBench.length > 0 ? formattedBench.join(', ') : 'None'
               }
             </div>
             ${
               unavailList.length > 0
                 ? `<div class="text-rose-300">
-                    <strong>🚫 Resting / Off (${unavailList.length}):</strong> ${unavailList.join(', ')}
+                    <strong>🚫 Resting / Off (${unavailList.length}):</strong> ${escapeHtml(
+                      unavailList.join(', ')
+                    )}
                   </div>`
                 : ''
             }
@@ -198,16 +247,16 @@ export async function exportTeamSheet() {
     const coachName =
       appState.userProfile?.displayName ||
       appState.currentUser?.displayName ||
-      "Neil D'Rosario";
+      'Coach';
     const summaryEventsText =
       allMatchEvents.length > 0
         ? `Match Highlights: ${allMatchEvents
-            .map(e => `${getEventIcon(e.type)} ${e.player || ''} (${e.periodShort})`)
+            .map(e => `${getEventIcon(e.type)} ${escapeHtml(e.player || '')} (${escapeHtml(e.periodShort)})`)
             .join(' • ')}`
-        : 'Generated with MatchDay Ready • Fair Play & Tactical Rotator';
+        : 'Generated with MatchDay Ready • Fair Play & Timed Sub Planner';
 
     footerEl.innerHTML = `
-      <div style="padding-bottom: 2px;"><strong>Manager / Coach:</strong> ${coachName} (${clubName})</div>
+      <div style="padding-bottom: 2px;"><strong>Manager / Coach:</strong> ${escapeHtml(coachName)} (${escapeHtml(clubName)})</div>
       <div style="padding-bottom: 2px;">${summaryEventsText}</div>
     `;
   }
