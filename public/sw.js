@@ -1,4 +1,4 @@
-const CACHE_NAME = 'matchday-ready-pwa-v14';
+const CACHE_NAME = 'matchday-ready-pwa-v15';
 const PRECACHE_URLS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', event => {
